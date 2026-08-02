@@ -18,15 +18,21 @@ data class DownloadProgress(
 
 object AssetsDownloader {
 
-    private const val RELEASE_URL = "https://github.com/Celesth/MatUnCNN/releases/download/v1.0.0-beta/realsr-assets-v1.0.0-beta.zip"
+    private const val RELEASE_URL = "https://gitlab.com/celesth/matuncnn/-/releases/permalink/latest/downloads/realsr-assets-v1.0.0-beta.zip"
 
     suspend fun needsDownload(workDir: String): Boolean {
         return withContext(Dispatchers.IO) {
             val dir = File(workDir)
             if (!dir.exists() || !dir.isDirectory) return@withContext true
-            val contents = dir.listFiles()
-            if (contents.isNullOrEmpty()) return@withContext true
-            contents.any { it.isFile && !it.name.endsWith(".param") && !it.name.endsWith(".xml") }.not()
+            val binary = File(dir, "realsr-ncnn")
+            if (!binary.exists() || !binary.canExecute()) {
+                return@withContext true
+            }
+            val modelDirs = listOf("models-Real-ESRGAN", "models-Real-ESRGANv3-anime")
+            modelDirs.all { model ->
+                val modelDir = File(dir, model)
+                modelDir.isDirectory && (modelDir.listFiles()?.isNotEmpty() == true)
+            }.not()
         }
     }
 

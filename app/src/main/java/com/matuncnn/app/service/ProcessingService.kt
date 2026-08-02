@@ -19,13 +19,34 @@ import com.matuncnn.app.util.ProgressLogHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.File
+
+data class RunTask(
+    val id: Int,
+    val command: String,
+    val workingDir: String,
+    val outputPath: String? = null,
+    val cacheKey: String? = null,
+    val scaleText: String = "",
+    val extraSetup: String = ""
+)
+
+interface TaskCallback {
+    fun onProgress(line: String)
+    fun onTaskCompleted(task: RunTask, success: Boolean)
+    fun onAllCompleted(allSuccess: Boolean)
+    fun onError(error: String)
+}
 
 class ProcessingService : Service() {
     private val binder = LocalBinder()
     private val imageProcessor = ImageProcessor()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var notificationManager: NotificationManager
     private var notifySetting = 2
+    @Volatile private var cancelled = false
 
     companion object {
         const val ACTION_STOP_TASK = "com.matuncnn.app.ACTION_STOP_TASK"
@@ -49,7 +70,7 @@ class ProcessingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP_TASK) {
             Log.i(TAG, "Received stop action")
-            imageProcessor.cancelCurrentTask()
+            cancelTask()
             stopForeground(true)
             stopSelf()
         }
@@ -60,6 +81,7 @@ class ProcessingService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        scope.cancel()
         imageProcessor.shutdown()
     }
 
@@ -86,65 +108,68 @@ class ProcessingService : Service() {
         }
     }
 
-    fun startTask(
-        command: String,
-        workingDir: String,
+    /**
+     * Runs a list of tasks sequentially on a foreground service so processing
+     * continues while the app is in the background.
+     */
+    fun runTasks(
+        tasks: List<RunTask>,
         notifySetting: Int = 2,
-        callback: ImageProcessor.ProcessCallback
+        callback: TaskCallback
     ) {
         this.notifySetting = notifySetting
-
-        startForeground(NOTIFICATION_ID, createNotification(getString(R.string.processing)))
-    }
-    private var lastNotificationUpdateTime = 0L
-
-    fun executeTask(
-        command: String,
-        workingDir: String,
-        extraSetup: String = "",
-        notifySetting: Int = 2,
-        callback: ImageProcessor.ProcessCallback
-    ) {
-        this.notifySetting = notifySetting
+        cancelled = false
         lastNotificationUpdateTime = 0L
         startForeground(NOTIFICATION_ID, createNotification(getString(R.string.processing)))
 
-        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         scope.launch {
-            imageProcessor.executeCommand(
-                command = command,
-                workingDir = workingDir,
-                extraSetup = extraSetup,
-                callback = object : ImageProcessor.ProcessCallback {
-                    override fun onProgress(line: String) {
-                        updateNotification(line)
-                        callback.onProgress(line)
-                    }
+            var allSuccess = true
+            for (task in tasks) {
+                if (cancelled) break
+                var taskOk = false
+                imageProcessor.executeCommand(
+                    command = task.command,
+                    workingDir = task.workingDir,
+                    extraSetup = task.extraSetup,
+                    outputFile = task.outputPath?.let { File(it) },
+                    callback = object : ImageProcessor.ProcessCallback {
+                        override fun onProgress(line: String) {
+                            updateNotification(line)
+                            callback.onProgress(line)
+                        }
 
-                    override fun onCompleted(result: String, success: Boolean) {
-                        forceUpdateNotification(
-                            if (success) getString(R.string.done)
-                            else getString(R.string.notification_fail)
-                        )
-                        val removeNotification = notifySetting == 0 || notifySetting == 3
-                        stopForeground(removeNotification)
-                        callback.onCompleted(result, success)
-                    }
+                        override fun onCompleted(result: String, success: Boolean) {
+                            taskOk = success
+                        }
 
-                    override fun onError(error: String) {
-                        forceUpdateNotification(getString(R.string.notification_fail))
-                        val removeNotification = notifySetting == 0 || notifySetting == 3
-                        stopForeground(removeNotification)
-                        callback.onError(error)
+                        override fun onError(error: String) {
+                            Log.e(TAG, error)
+                            callback.onError(error)
+                        }
                     }
-                }
+                )
+                callback.onTaskCompleted(task, taskOk)
+                if (!taskOk) allSuccess = false
+                if (cancelled) break
+            }
+
+            forceUpdateNotification(
+                if (allSuccess) getString(R.string.done)
+                else getString(R.string.notification_fail)
             )
+            val removeNotification = notifySetting == 0 || notifySetting == 3
+            stopForeground(removeNotification)
+            stopSelf()
+            callback.onAllCompleted(allSuccess)
         }
     }
 
     fun cancelTask() {
+        cancelled = true
         imageProcessor.cancelCurrentTask()
     }
+
+    private var lastNotificationUpdateTime = 0L
 
     private fun updateNotification(text: String) {
         if (notifySetting != 2 && notifySetting != 3) return

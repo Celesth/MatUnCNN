@@ -8,11 +8,14 @@ Android native image upscaler powered by ncnn. Uses AI models to upscale images 
 
 - **AI Image Upscaling** — select from multiple ncnn models (Real-ESRGAN, etc.)
 - **Vulkan GPU Acceleration** — automatic Vulkan detection; falls back gracefully
-- **Progress Tracking** — real-time ETA/percentage from ncnn stdout
+- **Background Processing** — foreground service keeps upscaling running while the app is in the background
+- **Batch Processing** — upscale multiple images in one run
+- **Progress Tracking** — real-time percentage, elapsed time and ETA from ncnn stdout
+- **Before/After Compare** — slider to compare the original and upscaled image inline
 - **Output Preview** — view and compare inline; save or share the result
 - **Result Caching** — in-memory LRU cache avoids redundant processing
 - **Noexec Bypass** — runs binaries on noexec-mounted filesystems via `/proc/self/fd`
-- **Dynamic Asset Download** — model files fetched from GitHub Releases on first launch
+- **Dynamic Asset Download** — model files fetched from GitLab Releases on first launch
 - **Debug Log** — 500-entry ring buffer with copy-to-clipboard and file save
 - **Customizable** — tile size, thread count, save format/name, notification mode, custom command arguments
 - **Material 3 UI** — dark theme, bottom navigation, scrollable settings tabs
@@ -24,7 +27,7 @@ Android native image upscaler powered by ncnn. Uses AI models to upscale images 
 
 ## Installation
 
-Download the latest APK from the [Releases](https://github.com/Celesth/MatUnCNN/releases) page and install it.
+Download the latest APK from the [Releases](https://gitlab.com/celesth/matuncnn/-/releases) page and install it.
 
 Model assets are downloaded automatically on first launch.
 

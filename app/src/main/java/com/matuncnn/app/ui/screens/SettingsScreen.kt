@@ -282,7 +282,7 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
                         Button(
                             onClick = {
                                 val intent = Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/Celesth"))
+                                    Uri.parse("https://gitlab.com/celesth"))
                                 ctx.startActivity(intent)
                             },
                             modifier = Modifier.weight(1f)
@@ -294,7 +294,7 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
                         Button(
                             onClick = {
                                 val intent = Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/Celesth/MatUnCNN"))
+                                    Uri.parse("https://gitlab.com/celesth/matuncnn"))
                                 ctx.startActivity(intent)
                             },
                             modifier = Modifier.weight(1f)

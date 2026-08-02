@@ -1,9 +1,18 @@
 package com.matuncnn.app.viewmodel
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,10 +21,14 @@ import com.matuncnn.app.data.AppSettings
 import com.matuncnn.app.data.SettingsRepository
 import com.matuncnn.app.processor.CommandListManager
 import com.matuncnn.app.processor.ImageProcessor
+import com.matuncnn.app.service.ProcessingService
+import com.matuncnn.app.service.RunTask
+import com.matuncnn.app.service.TaskCallback
 import com.matuncnn.app.util.AssetsCopyer
 import com.matuncnn.app.util.AssetsDownloader
 import com.matuncnn.app.util.DebugLog
 import com.matuncnn.app.util.DownloadProgress
+import com.matuncnn.app.util.PreprocessToPng
 import com.matuncnn.app.util.ProgressLogHelper
 import com.matuncnn.app.util.UpscaleCache
 import com.matuncnn.app.util.UriUtils
@@ -29,7 +42,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,7 +69,11 @@ data class MainUiState(
     val downloadProgress: DownloadProgress? = null,
     val hasVulkan: Boolean = true,
     val scaleText: String = "",
-    val useCpuFallback: Boolean = false
+    val useCpuFallback: Boolean = false,
+    val elapsedSeconds: Float = 0f,
+    val etaSeconds: Long = 0L,
+    val batchIndex: Int = 0,
+    val batchTotal: Int = 0
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -65,6 +81,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepo = SettingsRepository(application)
     private val imageProcessor = ImageProcessor()
     private val progressLogHelper = ProgressLogHelper()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -72,6 +89,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settingsFlow = settingsRepo.settingsFlow
 
     private val assetsReady = AtomicBoolean(false)
+
+    private var boundService: ProcessingService? = null
+    private var pendingStart: PreparedRun? = null
+    private var userCancelled = false
+
+    private data class JobInput(val uri: Uri?, val path: String?, val baseName: String)
+
+    private data class PreparedRun(val tasks: List<RunTask>)
+
+    private val serviceConnection: ServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val svc = (service as? ProcessingService.LocalBinder)?.getService() ?: return
+            boundService = svc
+            val pending = pendingStart
+            if (pending != null) {
+                pendingStart = null
+                if (_uiState.value.isProcessing && !userCancelled) {
+                    svc.runTasks(pending.tasks, _uiState.value.settings.notify, createTaskCallback())
+                } else {
+                    // Cancelled or no longer processing before the service connected.
+                    svc.cancelTask()
+                    val ctx = getApplication<Application>()
+                    mainHandler.post {
+                        try {
+                            ctx.unbindService(serviceConnection)
+                        } catch (_: Exception) {
+                        }
+                        ctx.stopService(Intent(ctx, ProcessingService::class.java))
+                    }
+                }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            boundService = null
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -94,13 +148,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val result = AssetsDownloader.downloadAndExtract(app.workDir) { progress ->
                     _uiState.update { it.copy(downloadProgress = progress) }
                 }
-                _uiState.update { it.copy(downloadProgress = null) }
                 if (result.isFailure) {
                     DebugLog.log("Init", "Asset download failed")
                     return@withContext false
                 }
                 DebugLog.log("Init", "Asset download complete")
             }
+            _uiState.update { it.copy(downloadProgress = null) }
 
             DebugLog.log("Init", "Copying bundled assets...")
             AssetsCopyer.releaseAssets(context, "realsr", app.workDir, false)
@@ -111,17 +165,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val hasVulkan = VulkanHelper.hasVulkan(context.packageManager)
         DebugLog.log("Init", "Vulkan check: ${if (hasVulkan) "available" else "NOT available"}")
-        if (!hasVulkan) {
-            _uiState.update { it.copy(hasVulkan = false) }
-        }
 
         val isAdreno = VulkanHelper.isAdrenoGpu()
-        DebugLog.log("Init", "GPU check: ${if (isAdreno) "Adreno detected, will force CPU" else "non-Adreno"}")
-        if (isAdreno) {
-            _uiState.update { it.copy(useCpuFallback = true) }
+        DebugLog.log("Init", "GPU check: ${if (isAdreno) "Adreno detected, will default to CPU" else "non-Adreno"}")
+
+        val initialSettings = settingsRepo.settingsFlow.first()
+        var settings = initialSettings
+        if (isAdreno && !initialSettings.useCPU) {
+            DebugLog.log("Init", "Adreno detected — enabling CPU mode by default")
+            settings = initialSettings.copy(useCPU = true)
+            settingsRepo.update { settings }
         }
 
-        val settings = settingsRepo.settingsFlow.first()
         val manager = withContext(Dispatchers.Default) {
             val classicalFilters = settings.classicalFilters.split(",")
                 .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
@@ -156,7 +211,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 commandManager = manager,
                 selectedCommandIndex = settings.selectCommand,
                 showCommandInput = settings.showSearchView,
-                commandText = defaultCommand
+                commandText = defaultCommand,
+                useCpuFallback = settings.useCPU || !hasVulkan
             )
         }
     }
@@ -174,10 +230,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             intent.action == Intent.ACTION_SEND_MULTIPLE && intent.type?.startsWith("image/") == true -> {
                 val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
                 if (!uris.isNullOrEmpty()) {
-                    _uiState.update {
-                        it.copy(isMultipleFiles = true, selectedUris = uris)
-                    }
-                    setInputImage(uris.first())
+                    setInputImages(uris)
                 }
             }
         }
@@ -195,6 +248,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     inputFilePath = path ?: uri.toString(),
                     inputFileName = fileName,
                     inputImageExists = true,
+                    isMultipleFiles = false,
+                    selectedUris = emptyList(),
+                    outputFilePath = null,
+                    outputImageExists = false,
+                    logText = "",
+                    statusMessage = ""
+                )
+            }
+        }
+    }
+
+    fun setInputImages(uris: List<Uri>) {
+        viewModelScope.launch {
+            if (uris.isEmpty()) return@launch
+            val context = getApplication<Application>()
+            val first = uris.first()
+            val path = UriUtils.getPathFromUri(first, context)
+            val fileName = UriUtils.getFileName(first, context) ?: "image"
+
+            _uiState.update {
+                it.copy(
+                    inputUri = first,
+                    inputFilePath = path ?: first.toString(),
+                    inputFileName = fileName,
+                    inputImageExists = true,
+                    isMultipleFiles = true,
+                    selectedUris = uris,
                     outputFilePath = null,
                     outputImageExists = false,
                     logText = "",
@@ -228,154 +308,122 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startProcessing() {
         val state = _uiState.value
-        val inputFile = state.inputFilePath ?: return
-        val cmd = state.commandText
-        if (cmd.isBlank()) return
+        if (state.isProcessing) return
+        if (state.commandText.isBlank()) return
+        if (state.inputFilePath == null && state.inputUri == null && state.selectedUris.isEmpty()) return
 
         viewModelScope.launch {
             val app = getApplication<MatUnCnnApp>()
             val context = getApplication<Application>()
             app.ensureWorkDir()
 
-            // Handle input file
-            val inputForCommand: String
-            if (state.inputUri != null) {
-                // Copy content URI to temp file
-                val tempInput = File(app.workDir, "input.png")
-                context.contentResolver.openInputStream(state.inputUri)?.use { input ->
-                    FileOutputStream(tempInput).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                inputForCommand = tempInput.absolutePath
-                DebugLog.log("Input", "Copied content:// to $inputForCommand")
-            } else {
-                inputForCommand = inputFile
-            }
-
-            val defaultSaveDir = Environment.getExternalStorageDirectory()
-                .absolutePath + File.separator + Environment.DIRECTORY_DCIM + File.separator + "MatUnCNN"
-            val saveDir = if (state.settings.savePath.isNotBlank()) state.settings.savePath else defaultSaveDir
-            File(saveDir).mkdirs()
-
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val outputFileName = "upscaled_${timestamp}.png"
-            val outputPath = "$saveDir/$outputFileName"
-
-            // Parse scale from command
-            val scaleMatch = Regex("-s\\s+(\\d+)").find(cmd)
-            val scaleText = if (scaleMatch != null) "x${scaleMatch.groupValues[1]}" else ""
-            _uiState.update { it.copy(scaleText = scaleText) }
-
-            // Inject -g -1 for CPU mode on Adreno
-            val cpuForced = state.useCpuFallback && isNcnnCommand(cmd)
-            val finalCmd = if (cpuForced) {
-                val base = cmd.replace("input.png", inputForCommand)
-                    .replace("output.png", outputPath)
-                "$base -g -1"
-            } else {
-                cmd.replace("input.png", inputForCommand)
-                    .replace("output.png", outputPath)
-            }
-
-            if (cpuForced) {
-                DebugLog.log("Upscale", "Adreno detected — forcing CPU mode (-g -1)")
-            }
-
-            // Check cache
-            val cacheKey = UpscaleCache.buildKey(
-                (state.inputUri?.toString() ?: inputFile),
-                cmd,
-                4
-            )
-            val cached = UpscaleCache.get(cacheKey)
-            if (cached != null && File(cached).exists()) {
-                DebugLog.log("Cache", "HIT: $cacheKey -> $cached")
-                _uiState.update {
-                    it.copy(
-                        outputFilePath = cached,
-                        outputImageExists = true,
-                        statusMessage = "Complete! (cached)"
-                    )
-                }
+            val jobs = buildJobs(_uiState.value, context)
+            if (jobs.isEmpty()) {
+                _uiState.update { it.copy(statusMessage = "No input image") }
                 return@launch
             }
-            DebugLog.log("Cache", "MISS: $cacheKey")
 
             progressLogHelper.reset()
+            userCancelled = false
             _uiState.update {
                 it.copy(
                     isProcessing = true,
                     logText = "",
                     progressText = "",
                     statusMessage = "Processing...",
-                    outputFilePath = outputPath
+                    outputFilePath = null,
+                    outputImageExists = false,
+                    elapsedSeconds = 0f,
+                    etaSeconds = 0L,
+                    batchIndex = 0,
+                    batchTotal = 0
                 )
             }
 
-            imageProcessor.executeCommand(
-                command = finalCmd,
-                workingDir = app.workDir,
-                callback = object : ImageProcessor.ProcessCallback {
-                    override fun onProgress(line: String) {
-                        progressLogHelper.appendLine(line)
-                        _uiState.update {
-                            it.copy(
-                                logText = progressLogHelper.displayText,
-                                progressText = progressLogHelper.progressText
-                            )
-                        }
-                    }
+            val settings = _uiState.value.settings
+            val template = state.commandText
+            val tasks = mutableListOf<RunTask>()
+            var outIndex = 0
 
-                    override fun onCompleted(result: String, success: Boolean) {
-                        if (success) {
-                            UpscaleCache.put(cacheKey, outputPath)
-                            DebugLog.log("Cache", "Stored: $cacheKey -> $outputPath")
-                        }
-                        val outFile = File(outputPath)
-                        val fileOk = outFile.exists() && outFile.length() > 0
-                        if (!fileOk && success) {
-                            DebugLog.log("Output", "File missing or empty: $outputPath")
-                        } else if (fileOk) {
-                            DebugLog.log("Output", "File OK: ${outFile.length()} bytes")
-                        }
-                        val summary = progressLogHelper.getCompletionSummary(
-                            success,
-                            isNcnnCommand = true
-                        )
-                        _uiState.update {
-                            it.copy(
-                                isProcessing = false,
-                                logText = progressLogHelper.displayText + summary,
-                                statusMessage = if (!success) "Failed!"
-                                    else if (!fileOk) "Failed: output file is empty"
-                                    else "Complete!",
-                                outputImageExists = fileOk
-                            )
-                        }
-                    }
-
-                    override fun onError(error: String) {
-                        _uiState.update {
-                            it.copy(
-                                isProcessing = false,
-                                statusMessage = "Error: $error"
-                            )
-                        }
-                    }
+            for ((i, job) in jobs.withIndex()) {
+                val tempInput = File(app.workDir, "input_$i.png")
+                val copied = copyInputTo(job, context, tempInput)
+                if (!copied || !ensurePng(tempInput)) {
+                    DebugLog.log("Input", "Skipping unreadable input: ${job.baseName}")
+                    _uiState.update { it.copy(statusMessage = "Skipped unreadable input: ${job.baseName}") }
+                    continue
                 }
-            )
+
+                val outputPath = buildOutputPath(settings, job.baseName, outIndex++)
+                val scaleText = parseScale(template)
+                val cpuForced = (settings.useCPU || !state.hasVulkan) && isNcnnCommand(template)
+                val finalCmd = buildFinalCommand(template, tempInput.absolutePath, outputPath, settings, cpuForced)
+
+                if (settings.showFinalCommand) {
+                    DebugLog.log("Cmd", finalCmd)
+                    progressLogHelper.appendLine("> $finalCmd")
+                }
+
+                val cacheKey = UpscaleCache.buildKey(
+                    job.uri?.toString() ?: job.path ?: job.baseName,
+                    template,
+                    4
+                )
+                val cached = UpscaleCache.get(cacheKey)
+                if (cached != null && File(cached).exists()) {
+                    DebugLog.log("Cache", "HIT: $cacheKey -> $cached")
+                    _uiState.update {
+                        it.copy(
+                            outputFilePath = cached,
+                            outputImageExists = true,
+                            scaleText = scaleText,
+                            batchIndex = i + 1
+                        )
+                    }
+                    if (settings.autoSave) saveFileToGallery(File(cached))
+                    continue
+                }
+
+                tasks.add(RunTask(i, finalCmd, app.workDir, outputPath, cacheKey, scaleText))
+            }
+
+            if (tasks.isEmpty()) {
+                _uiState.update {
+                    it.copy(isProcessing = false, statusMessage = "All inputs already cached or invalid")
+                }
+                return@launch
+            }
+
+            _uiState.update { it.copy(batchTotal = tasks.size) }
+            pendingStart = PreparedRun(tasks)
+
+            val intent = Intent(context, ProcessingService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+
+            val bound = try {
+                context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            } catch (e: Exception) {
+                DebugLog.log("Service", "Bind failed: ${e.message}")
+                false
+            }
+
+            if (!bound) {
+                context.stopService(intent)
+                pendingStart = null
+                runInline(tasks)
+            }
         }
     }
 
     fun cancelProcessing() {
-        imageProcessor.cancelCurrentTask()
-        _uiState.update {
-            it.copy(
-                isProcessing = false,
-                statusMessage = "Cancelled"
-            )
-        }
+        if (!_uiState.value.isProcessing) return
+        userCancelled = true
+        boundService?.cancelTask() ?: imageProcessor.cancelCurrentTask()
+        _uiState.update { it.copy(isProcessing = false, statusMessage = "Cancelled") }
     }
 
     fun shareOutput() {
@@ -416,7 +464,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val context = getApplication<Application>()
             val path = _uiState.value.outputFilePath ?: return@launch
             try {
-                val input = java.io.File(path).inputStream()
+                val input = File(path).inputStream()
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     input.copyTo(out)
                 }
@@ -431,34 +479,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveOutputToGallery() {
         viewModelScope.launch {
-            val context = getApplication<Application>()
             val path = _uiState.value.outputFilePath ?: return@launch
             val file = File(path)
             if (!file.exists()) return@launch
 
-            try {
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, file.name)
-                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-                }
-                val uri = context.contentResolver.insert(
-                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
-                )
-                if (uri != null) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        file.inputStream().use { it.copyTo(out) }
-                    }
-                    _uiState.update { it.copy(statusMessage = "Saved to Gallery!") }
-                }
-            } catch (e: Exception) {
-                DebugLog.log("Error", "saveOutputToGallery: ${e.message}")
+            if (saveFileToGallery(file)) {
+                _uiState.update { it.copy(statusMessage = "Saved to Gallery!") }
+            } else {
                 _uiState.update { it.copy(statusMessage = "Failed to save to gallery") }
             }
         }
     }
 
     fun updateSettings(newSettings: AppSettings) {
-        _uiState.update { it.copy(settings = newSettings) }
+        _uiState.update {
+            it.copy(settings = newSettings, useCpuFallback = newSettings.useCPU || !it.hasVulkan)
+        }
         viewModelScope.launch {
             settingsRepo.update { newSettings }
             // Rebuild command manager
@@ -488,9 +524,260 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ─── Processing helpers ─────────────────────────────────────
+
+    private fun buildJobs(state: MainUiState, context: Context): List<JobInput> {
+        if (state.isMultipleFiles && state.selectedUris.isNotEmpty()) {
+            return state.selectedUris.map { uri ->
+                JobInput(
+                    uri = uri,
+                    path = UriUtils.getPathFromUri(uri, context),
+                    baseName = UriUtils.getFileName(uri, context) ?: "image"
+                )
+            }
+        }
+        if (state.inputUri == null && state.inputFilePath == null) return emptyList()
+        return listOf(
+            JobInput(
+                uri = state.inputUri,
+                path = state.inputFilePath,
+                baseName = state.inputFileName.ifBlank {
+                    state.inputUri?.let { UriUtils.getFileName(it, context) } ?: "image"
+                }
+            )
+        )
+    }
+
+    private suspend fun copyInputTo(job: JobInput, context: Context, dest: File): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                when {
+                    job.uri != null -> context.contentResolver.openInputStream(job.uri)?.use { input ->
+                        dest.outputStream().use { out -> input.copyTo(out) }
+                    } ?: return@withContext false
+                    job.path != null && File(job.path).exists() -> File(job.path).inputStream().use { input ->
+                        dest.outputStream().use { out -> input.copyTo(out) }
+                    }
+                    else -> return@withContext false
+                }
+                true
+            } catch (e: Exception) {
+                DebugLog.log("Input", "copy failed: ${e.message}")
+                false
+            }
+        }
+    }
+
+    private suspend fun ensurePng(file: File): Boolean {
+        if (!PreprocessToPng.needsConversion(file.absolutePath)) return true
+        return withContext(Dispatchers.IO) {
+            try {
+                val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return@withContext false
+                val ok = file.outputStream().use { out ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                bmp.recycle()
+                ok
+            } catch (e: Exception) {
+                DebugLog.log("Preprocess", "PNG conversion failed: ${e.message}")
+                false
+            }
+        }
+    }
+
+    private fun buildOutputPath(settings: AppSettings, inputBaseName: String, index: Int): String {
+        val defaultSaveDir = Environment.getExternalStorageDirectory()
+            .absolutePath + File.separator + Environment.DIRECTORY_DCIM + File.separator + "MatUnCNN"
+        val saveDir = if (settings.savePath.isNotBlank()) settings.savePath else defaultSaveDir
+        File(saveDir).mkdirs()
+
+        val ext = when (settings.format) {
+            1 -> "jpg"
+            2 -> "webp"
+            3 -> "bmp"
+            else -> "png"
+        }
+        val base = when (settings.name) {
+            0 -> inputBaseName.substringBeforeLast('.').take(60) + "_upscaled"
+            1 -> "upscaled_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            else -> {
+                val max = File(saveDir).listFiles()
+                    ?.filter { it.isFile && it.name.startsWith("upscaled_") }
+                    ?.mapNotNull { it.name.removePrefix("upscaled_").substringBefore('.').toIntOrNull() }
+                    ?.maxOrNull() ?: 0
+                "upscaled_%03d".format(max + 1 + index)
+            }
+        }
+
+        var candidate = "$saveDir/$base.$ext"
+        var n = 1
+        while (File(candidate).exists()) {
+            candidate = "$saveDir/${base}_$n.$ext"
+            n++
+        }
+        return candidate
+    }
+
+    private fun buildFinalCommand(
+        template: String,
+        inputPath: String,
+        outputPath: String,
+        settings: AppSettings,
+        cpuForced: Boolean
+    ): String {
+        var cmd = template
+            .replace("input.png", inputPath)
+            .replace("output.png", outputPath)
+        if (isNcnnCommand(cmd)) {
+            if (cpuForced) cmd = "$cmd -g -1"
+            if (settings.tileSize > 0) cmd = "$cmd -t ${settings.tileSize}"
+            if (settings.threadCount.isNotBlank()) cmd = "$cmd -j ${settings.threadCount}"
+        }
+        return cmd
+    }
+
+    private fun parseScale(cmd: String): String {
+        val m = Regex("-s\\s+(\\d+)").find(cmd)
+        return if (m != null) "x${m.groupValues[1]}" else ""
+    }
+
+    private fun createTaskCallback(): TaskCallback = object : TaskCallback {
+        override fun onProgress(line: String) {
+            progressLogHelper.appendLine(line)
+            val elapsed = progressLogHelper.elapsedTimeSeconds
+            val pct = parsePercent(progressLogHelper.progressText)
+            val eta = if (pct > 0) ((elapsed * (100 - pct) / pct).toLong()) else 0L
+            _uiState.update {
+                it.copy(
+                    logText = progressLogHelper.displayText,
+                    progressText = progressLogHelper.progressText,
+                    elapsedSeconds = elapsed,
+                    etaSeconds = eta
+                )
+            }
+        }
+
+        override fun onTaskCompleted(task: RunTask, success: Boolean) {
+            if (success && task.outputPath != null) {
+                val outFile = File(task.outputPath)
+                if (outFile.exists() && outFile.length() > 0) {
+                    task.cacheKey?.let { UpscaleCache.put(it, task.outputPath) }
+                    _uiState.update {
+                        it.copy(
+                            outputFilePath = task.outputPath,
+                            outputImageExists = true,
+                            scaleText = task.scaleText,
+                            batchIndex = task.id + 1
+                        )
+                    }
+                    if (_uiState.value.settings.autoSave) {
+                        saveFileToGallery(outFile)
+                    }
+                } else {
+                    DebugLog.log("Output", "File missing or empty: ${task.outputPath}")
+                }
+            } else {
+                _uiState.update { it.copy(batchIndex = task.id + 1) }
+            }
+        }
+
+        override fun onAllCompleted(allSuccess: Boolean) {
+            finishProcessing(allSuccess)
+        }
+
+        override fun onError(error: String) {
+            DebugLog.log("Error", error)
+            _uiState.update { it.copy(statusMessage = "Error: $error") }
+        }
+    }
+
+    private suspend fun runInline(tasks: List<RunTask>) {
+        val callback = createTaskCallback()
+        var allOk = true
+        for (task in tasks) {
+            if (userCancelled) break
+            var taskOk = false
+            imageProcessor.executeCommand(
+                command = task.command,
+                workingDir = task.workingDir,
+                extraSetup = task.extraSetup,
+                outputFile = task.outputPath?.let { File(it) },
+                callback = object : ImageProcessor.ProcessCallback {
+                    override fun onProgress(line: String) { callback.onProgress(line) }
+                    override fun onCompleted(result: String, success: Boolean) { taskOk = success }
+                    override fun onError(error: String) { callback.onError(error) }
+                }
+            )
+            callback.onTaskCompleted(task, taskOk)
+            if (!taskOk) allOk = false
+        }
+        callback.onAllCompleted(allOk)
+    }
+
+    private fun finishProcessing(allSuccess: Boolean) {
+        val summary = progressLogHelper.getCompletionSummary(allSuccess, isNcnnCommand = true)
+        _uiState.update {
+            it.copy(
+                isProcessing = false,
+                logText = progressLogHelper.displayText + summary,
+                statusMessage = when {
+                    userCancelled -> "Cancelled"
+                    !allSuccess -> "Failed!"
+                    !it.outputImageExists -> "Failed: output file is empty"
+                    else -> "Complete!"
+                }
+            )
+        }
+        boundService = null
+        val context = getApplication<Application>()
+        mainHandler.post {
+            try {
+                context.unbindService(serviceConnection)
+            } catch (_: Exception) {
+            }
+            context.stopService(Intent(context, ProcessingService::class.java))
+        }
+    }
+
+    private fun parsePercent(text: String): Float {
+        val v = text.trim().removeSuffix("%").toFloatOrNull() ?: return 0f
+        return v.coerceIn(0f, 100f)
+    }
+
+    private fun saveFileToGallery(file: File): Boolean {
+        val context = getApplication<Application>()
+        return try {
+            val mime = when (file.extension.lowercase()) {
+                "jpg", "jpeg" -> "image/jpeg"
+                "webp" -> "image/webp"
+                "bmp" -> "image/bmp"
+                else -> "image/png"
+            }
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, file.name)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, mime)
+            }
+            val uri = context.contentResolver.insert(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+            ) ?: return false
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+            }
+            true
+        } catch (e: Exception) {
+            DebugLog.log("Save", "gallery save failed: ${e.message}")
+            false
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         imageProcessor.shutdown()
+        try {
+            getApplication<Application>().unbindService(serviceConnection)
+        } catch (_: Exception) {
+        }
+        boundService = null
     }
 
     companion object {

@@ -25,6 +25,7 @@ class ImageProcessor {
         command: String,
         workingDir: String,
         extraSetup: String = "",
+        outputFile: File? = null,
         callback: ProcessCallback
     ) = withContext(Dispatchers.IO) {
         cancelCurrentTask()
@@ -107,6 +108,9 @@ class ImageProcessor {
         } finally {
             currentProcess?.destroy()
             currentProcess = null
+            if (!success) {
+                outputFile?.delete()
+            }
             callback.onCompleted(resultBuilder.toString(), success)
         }
     }

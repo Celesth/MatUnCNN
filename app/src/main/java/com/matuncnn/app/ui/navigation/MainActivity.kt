@@ -21,12 +21,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -55,6 +57,16 @@ class MainActivity : ComponentActivity() {
         pendingImageUri = null
     }
 
+    private val batchPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            mainViewModel.setInputImages(uris)
+        }
+        pendingImageUri?.let { mainViewModel.setInputImage(it) }
+        pendingImageUri = null
+    }
+
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -73,7 +85,8 @@ class MainActivity : ComponentActivity() {
             MatUnCnnTheme {
                 MatUnCnnNavHost(
                     mainViewModel = mainViewModel,
-                    onLaunchImagePicker = { launchImagePicker() }
+                    onLaunchImagePicker = { launchImagePicker() },
+                    onLaunchBatchPicker = { batchPickerLauncher.launch("image/*") }
                 )
             }
         }
@@ -97,7 +110,7 @@ class MainActivity : ComponentActivity() {
             intent.action == Intent.ACTION_SEND_MULTIPLE && intent.type?.startsWith("image/") == true -> {
                 val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
                 if (!uris.isNullOrEmpty()) {
-                    mainViewModel.setInputImage(uris.first())
+                    mainViewModel.setInputImages(uris)
                 }
             }
         }
@@ -137,7 +150,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MatUnCnnNavHost(
     mainViewModel: MainViewModel,
-    onLaunchImagePicker: () -> Unit
+    onLaunchImagePicker: () -> Unit,
+    onLaunchBatchPicker: () -> Unit
 ) {
     val navController = rememberNavController()
 
@@ -148,6 +162,13 @@ fun MatUnCnnNavHost(
             onRetry = { mainViewModel.retryDownload() }
         )
         return
+    }
+
+    val view = LocalView.current
+    val keepScreenOn = mainState.settings.keepScreen && mainState.isProcessing
+    DisposableEffect(view, keepScreenOn) {
+        view.keepScreenOn = keepScreenOn
+        onDispose { view.keepScreenOn = false }
     }
 
     Scaffold(
@@ -204,7 +225,8 @@ fun MatUnCnnNavHost(
             composable(Screen.Home.route) {
                 HomeScreen(
                     viewModel = mainViewModel,
-                    onLaunchImagePicker = onLaunchImagePicker
+                    onLaunchImagePicker = onLaunchImagePicker,
+                    onLaunchBatchPicker = onLaunchBatchPicker
                 )
             }
             composable(Screen.Settings.route) {

@@ -5,19 +5,7 @@ import android.util.LruCache
 object UpscaleCache {
     private const val MAX_ENTRIES = 20
 
-    private val cache = object : LruCache<String, String>(MAX_ENTRIES) {
-        override fun entryRemoved(
-            evicted: Boolean,
-            key: String,
-            oldValue: String,
-            newValue: String?
-        ) {
-            // Remove cached output file when evicted
-            if (evicted) {
-                java.io.File(oldValue).delete()
-            }
-        }
-    }
+    private val cache = LruCache<String, String>(MAX_ENTRIES)
 
     fun buildKey(inputUri: String, command: String, scale: Int): String {
         return "${inputUri}|${command}|${scale}"

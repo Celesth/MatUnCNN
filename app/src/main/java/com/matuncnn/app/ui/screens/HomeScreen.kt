@@ -8,17 +8,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +58,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -67,7 +72,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -91,7 +98,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     viewModel: MainViewModel,
-    onLaunchImagePicker: () -> Unit
+    onLaunchImagePicker: () -> Unit,
+    onLaunchBatchPicker: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -135,7 +143,7 @@ fun HomeScreen(
                 Text("Upscale", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             }
 
-            item(key = "image_select") { ImageSelectionCard(state, onLaunchImagePicker) }
+            item(key = "image_select") { ImageSelectionCard(state, onLaunchImagePicker, onLaunchBatchPicker) }
 
             item(key = "model_divider") { HorizontalDivider() }
 
@@ -175,6 +183,24 @@ fun HomeScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(state.progressText, style = MaterialTheme.typography.bodySmall,
                                 color = AppColors.statusProcessing)
+                        }
+                        if (state.batchTotal > 1) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("Image ${state.batchIndex.coerceIn(1, state.batchTotal)} / ${state.batchTotal}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (state.elapsedSeconds > 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                buildString {
+                                    append("Elapsed ${formatDuration(state.elapsedSeconds)}")
+                                    val eta = formatEta(state.etaSeconds)
+                                    if (eta.isNotBlank()) append("  ·  $eta")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -217,7 +243,9 @@ fun HomeScreen(
                             Icon(Icons.Filled.Warning, null, Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.onErrorContainer)
                             Spacer(Modifier.width(8.dp))
-                            Text("Snapdragon detected — using CPU mode for compatibility",
+                            Text(
+                                if (!state.hasVulkan) "Vulkan not available — using CPU mode"
+                                else "CPU mode enabled — processing on CPU",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer)
                         }
@@ -255,14 +283,14 @@ fun HomeScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit) {
+fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit, onSelectBatch: () -> Unit) {
     if (!state.inputImageExists) {
         OutlinedCard(
-            modifier = Modifier.fillMaxWidth().clickable { onSelectImage() },
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(120.dp),
+                modifier = Modifier.fillMaxWidth().height(120.dp).clickable { onSelectImage() },
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -274,10 +302,29 @@ fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onSelectImage,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                ) { Text("Select image") }
+                OutlinedButton(
+                    onClick = onSelectBatch,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                ) { Text("Select multiple") }
+            }
         }
     } else {
+        val batchCount = if (state.isMultipleFiles) state.selectedUris.size else 0
         OutlinedCard(
-            modifier = Modifier.fillMaxWidth().clickable { onSelectImage() },
+            modifier = Modifier.fillMaxWidth().clickable {
+                if (state.isMultipleFiles) onSelectBatch() else onSelectImage()
+            },
             shape = RoundedCornerShape(12.dp)
         ) {
             Row(
@@ -297,10 +344,18 @@ fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(state.inputFileName, style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Ready", style = MaterialTheme.typography.bodySmall,
-                        color = AppColors.statusSuccess)
+                    if (batchCount > 0) {
+                        Text("$batchCount images selected (batch mode)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Text("Ready", style = MaterialTheme.typography.bodySmall,
+                            color = AppColors.statusSuccess)
+                    }
                 }
-                OutlinedButton(onClick = onSelectImage) { Text("Change") }
+                OutlinedButton(onClick = { if (state.isMultipleFiles) onSelectBatch() else onSelectImage() }) {
+                    Text("Change")
+                }
             }
         }
     }
@@ -375,6 +430,7 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
 fun OutputPreviewCard(state: MainUiState) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var compare by remember { mutableStateOf(false) }
 
     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
         scale = (scale * zoomChange).coerceIn(1f, 5f)
@@ -389,24 +445,40 @@ fun OutputPreviewCard(state: MainUiState) {
     val metadata = file?.let { loadImageMetadata(it.absolutePath) }
 
     Column {
-        Box(
-            modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            if (file != null) {
-                AsyncImage(
-                    model = ImageRequest.Builder(ctx).data(file).crossfade(true).build(),
-                    contentDescription = "Output",
-                    modifier = Modifier.fillMaxWidth().height(280.dp)
-                        .graphicsLayer(
-                            scaleX = scale, scaleY = scale,
-                            translationX = offset.x, translationY = offset.y
-                        )
-                        .transformable(state = transformState)
-                        .pointerInput(Unit) { },
-                    contentScale = ContentScale.Fit
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Preview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f))
+            if (state.inputImageExists) {
+                Text("Compare", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Switch(checked = compare, onCheckedChange = { compare = it })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        if (compare && state.inputImageExists) {
+            ComparePreview(state)
+        } else {
+            Box(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                if (file != null) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(ctx).data(file).crossfade(true).build(),
+                        contentDescription = "Output",
+                        modifier = Modifier.fillMaxWidth().height(280.dp)
+                            .graphicsLayer(
+                                scaleX = scale, scaleY = scale,
+                                translationX = offset.x, translationY = offset.y
+                            )
+                            .transformable(state = transformState)
+                            .pointerInput(Unit) { },
+                        contentScale = ContentScale.Fit
+                    )
+                }
             }
         }
 
@@ -422,6 +494,59 @@ fun OutputPreviewCard(state: MainUiState) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ComparePreview(state: MainUiState) {
+    val ctx = LocalContext.current
+    var split by remember { mutableFloatStateOf(0.5f) }
+
+    val inputModel = remember(state.inputUri, state.inputFilePath) {
+        when {
+            state.inputUri != null ->
+                ImageRequest.Builder(ctx).data(state.inputUri).crossfade(true).build()
+            state.inputFilePath != null ->
+                ImageRequest.Builder(ctx).data(File(state.inputFilePath)).crossfade(true).build()
+            else -> null
+        }
+    }
+    val outputModel = state.outputFilePath?.let {
+        ImageRequest.Builder(ctx).data(File(it)).crossfade(true).build()
+    }
+
+    if (inputModel == null || outputModel == null) return
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(280.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .pointerInput(Unit) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    split = (change.position.x / size.width).coerceIn(0f, 1f)
+                }
+            }
+    ) {
+        AsyncImage(outputModel, contentDescription = "Output",
+            modifier = Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+        AsyncImage(inputModel, contentDescription = "Original",
+            modifier = Modifier.matchParentSize()
+                .drawWithContent {
+                    clipRect(right = size.width * split) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
+            contentScale = ContentScale.Fit)
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(2.dp)
+                .offset(x = (maxWidth * split) - 1.dp)
+                .background(MaterialTheme.colorScheme.primary)
+        )
     }
 }
 
@@ -563,4 +688,15 @@ private fun loadImageMetadata(path: String): ImageMetadata? {
         }
         ImageMetadata(file.name, w, h, size, fmt)
     } catch (_: Exception) { null }
+}
+
+private fun formatDuration(seconds: Float): String {
+    val s = seconds.toInt()
+    return if (s < 60) "${s}s" else "%d:%02d".format(s / 60, s % 60)
+}
+
+private fun formatEta(seconds: Long): String {
+    if (seconds <= 0) return ""
+    return if (seconds < 60) "ETA ${seconds}s"
+    else "ETA %d:%02d".format(seconds / 60, seconds % 60)
 }

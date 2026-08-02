@@ -163,7 +163,7 @@ fun DownloadScreen(
 
             Spacer(Modifier.height(16.dp))
             Text(
-                "Downloading model assets from GitHub Releases...\nThis may take a few minutes.",
+                "Downloading model assets from GitLab Releases...\nThis may take a few minutes.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
