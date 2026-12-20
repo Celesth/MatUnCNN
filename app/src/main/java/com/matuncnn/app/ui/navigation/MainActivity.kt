@@ -163,7 +163,18 @@ fun MatUnCnnNavHost(
     if (mainState.downloadProgress != null) {
         DownloadScreen(
             progress = mainState.downloadProgress!!,
-            onRetry = { mainViewModel.retryDownload() }
+            isInitial = mainState.modelDownloaderInitial,
+            isDownloading = mainState.isDownloadingModels,
+            selectedPackIds = mainState.selectedModelPacks,
+            installedPackIds = mainState.installedModelPacks,
+            canCancel = mainState.isInitialized,
+            onTogglePack = { mainViewModel.toggleModelPack(it) },
+            onSelectRecommended = { mainViewModel.selectRecommendedModels() },
+            onClearSelection = { mainViewModel.clearModelSelection() },
+            onStartDownload = { mainViewModel.startModelDownload() },
+            onRetry = { mainViewModel.retryDownload() },
+            onResetError = { mainViewModel.resetModelDownloadError() },
+            onCancel = { mainViewModel.cancelModelDownload() }
         )
         return
     }

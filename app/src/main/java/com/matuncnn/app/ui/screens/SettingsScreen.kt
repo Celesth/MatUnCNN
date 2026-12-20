@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,6 +82,8 @@ import com.matuncnn.app.BuildConfig
 import com.matuncnn.app.data.AppSettings
 import com.matuncnn.app.util.DebugLog
 import com.matuncnn.app.util.DeviceInfo
+import com.matuncnn.app.util.ModelPacks
+import com.matuncnn.app.viewmodel.MainUiState
 import com.matuncnn.app.viewmodel.MainViewModel
 import kotlin.math.roundToInt
 
@@ -97,6 +100,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val tabs = remember {
         listOf(
             SettingsTab("General", Icons.Filled.Tune),
+            SettingsTab("Models", Icons.Filled.Download),
             SettingsTab("Processing", Icons.Filled.Memory),
             SettingsTab("Output", Icons.Filled.PhotoLibrary),
             SettingsTab("Advanced", Icons.Filled.Folder),
@@ -109,7 +113,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(2.dp))
             Text(
-                "Configure processing, output and compression",
+                "Configure models, processing, output and compression",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -140,11 +144,134 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
         when (tabIndex) {
             0 -> GeneralTab(settings, viewModel)
-            1 -> ProcessingTab(settings, viewModel)
-            2 -> OutputTab(settings, viewModel)
-            3 -> AdvancedTab(settings, viewModel)
+            1 -> ModelsTab(state, viewModel)
+            2 -> ProcessingTab(settings, viewModel)
+            3 -> OutputTab(settings, viewModel)
+            4 -> AdvancedTab(settings, viewModel)
             else -> DebugTab()
         }
+    }
+}
+
+// ─── Models Tab ─────────────────────────────────────────────────
+
+@Composable
+private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
+    val installedIds = state.installedModelPacks
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item(key = "models_manager") {
+            SettingsCard(
+                title = "Model library",
+                subtitle = "${installedIds.size} of ${ModelPacks.ALL.size} packs installed",
+                icon = Icons.Filled.Download
+            ) {
+                Text(
+                    "Choose model packs to download. Only selected packs are fetched, installed packs stay on your device, and you can add more packs at any time.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { viewModel.openModelManager() },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isProcessing && !state.isDownloadingModels,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Manage models")
+                }
+                if (state.isProcessing) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Finish processing before downloading or managing models.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        item(key = "models_list_title") {
+            Text(
+                "Available packs",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+
+        items(ModelPacks.ALL, key = { it.id }) { pack ->
+            val installed = pack.id in installedIds
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (installed) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (installed) Icons.Filled.Check else Icons.Filled.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = if (installed) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                pack.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (installed) "Installed" else "~${pack.sizeMb} MB",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (installed) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            pack.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            pack.category,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "models_spacer") { Spacer(Modifier.height(8.dp)) }
     }
 }
 

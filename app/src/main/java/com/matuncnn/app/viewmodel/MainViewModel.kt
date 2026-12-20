@@ -29,6 +29,7 @@ import com.matuncnn.app.util.AssetsDownloader
 import com.matuncnn.app.util.DebugLog
 import com.matuncnn.app.util.DownloadProgress
 import com.matuncnn.app.util.ImageCompressor
+import com.matuncnn.app.util.ModelPacks
 import com.matuncnn.app.util.PreprocessToPng
 import com.matuncnn.app.util.ProgressLogHelper
 import com.matuncnn.app.util.UpscaleCache
@@ -75,7 +76,11 @@ data class MainUiState(
     val etaSeconds: Long = 0L,
     val batchIndex: Int = 0,
     val batchTotal: Int = 0,
-    val compressionSummary: String = ""
+    val compressionSummary: String = "",
+    val modelDownloaderInitial: Boolean = false,
+    val isDownloadingModels: Boolean = false,
+    val selectedModelPacks: Set<String> = emptySet(),
+    val installedModelPacks: Set<String> = emptySet()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -138,32 +143,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun initializeApp() {
         if (assetsReady.get()) return
 
+        val app = getApplication<MatUnCnnApp>()
+        withContext(Dispatchers.IO) { app.ensureWorkDir() }
+        DebugLog.log("Init", "Work dir: ${app.workDir}")
+
+        if (AssetsDownloader.needsDownload(app.workDir)) {
+            val installed = withContext(Dispatchers.IO) { ModelPacks.installedIds(app.workDir) }
+            val defaults = ModelPacks.DEFAULT_SELECTION
+                .filterNot { it in installed }
+                .toSet()
+                .ifEmpty { ModelPacks.DEFAULT_SELECTION }
+            DebugLog.log("Init", "Model setup required (${installed.size} packs installed)")
+            _uiState.update {
+                it.copy(
+                    downloadProgress = DownloadProgress(message = "Choose models to download"),
+                    modelDownloaderInitial = true,
+                    isDownloadingModels = false,
+                    selectedModelPacks = defaults,
+                    installedModelPacks = installed
+                )
+            }
+            return
+        }
+
+        finishInitialization()
+    }
+
+    private suspend fun finishInitialization(initialInstalled: Set<String>? = null) {
         val context = getApplication<Application>()
         val app = getApplication<MatUnCnnApp>()
 
-        val ok = withContext(Dispatchers.IO) {
+        val installed = withContext(Dispatchers.IO) {
             app.ensureWorkDir()
-            DebugLog.log("Init", "Work dir: ${app.workDir}")
-
-            if (AssetsDownloader.needsDownload(app.workDir)) {
-                DebugLog.log("Init", "Assets download needed, starting...")
-                val result = AssetsDownloader.downloadAndExtract(app.workDir) { progress ->
-                    _uiState.update { it.copy(downloadProgress = progress) }
-                }
-                if (result.isFailure) {
-                    DebugLog.log("Init", "Asset download failed")
-                    return@withContext false
-                }
-                DebugLog.log("Init", "Asset download complete")
-            }
-            _uiState.update { it.copy(downloadProgress = null) }
-
             DebugLog.log("Init", "Copying bundled assets...")
             AssetsCopyer.releaseAssets(context, "realsr", app.workDir, false)
             DebugLog.log("Init", "Assets ready")
-            true
+            initialInstalled ?: ModelPacks.installedIds(app.workDir)
         }
-        if (!ok) return
 
         val hasVulkan = VulkanHelper.hasVulkan(context.packageManager)
         DebugLog.log("Init", "Vulkan check: ${if (hasVulkan) "available" else "NOT available"}")
@@ -180,28 +196,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val manager = withContext(Dispatchers.Default) {
-            val classicalFilters = settings.classicalFilters.split(",")
-                .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
-            val magickFilters = settings.magickFilters.split(",")
-                .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
-
-            val labels = context.resources.getStringArray(
-                com.matuncnn.app.R.array.style_array
-            )
-
-            CommandListManager(
-                presetLabels = labels,
-                extraPath = settings.extraPath,
-                extraCommand = settings.extraCommand,
-                classicalFilters = classicalFilters,
-                magickFilters = magickFilters
-            ).also { it.loadCustomLabels(settings.customLabelsJson) }
+            createCommandManager(settings, context, app.workDir)
         }
 
+        val requestedIndex = settings.selectCommand
+        val selectedIndex = resolveSelectedIndex(manager, requestedIndex)
         val defaultCommand = if (settings.defaultCommand.isNotBlank()) {
             settings.defaultCommand
         } else {
-            manager.getCommandAt(settings.selectCommand)
+            manager.getCommandAt(selectedIndex)
         }
 
         assetsReady.set(true)
@@ -211,12 +214,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isInitialized = true,
                 settings = settings,
                 commandManager = manager,
-                selectedCommandIndex = settings.selectCommand,
+                selectedCommandIndex = selectedIndex,
                 showCommandInput = settings.showSearchView,
                 commandText = defaultCommand,
-                useCpuFallback = settings.useCPU || !hasVulkan
+                useCpuFallback = settings.useCPU || !hasVulkan,
+                downloadProgress = null,
+                modelDownloaderInitial = false,
+                isDownloadingModels = false,
+                selectedModelPacks = emptySet(),
+                installedModelPacks = installed
             )
         }
+    }
+
+    private fun createCommandManager(
+        settings: AppSettings,
+        context: Context,
+        workDir: String
+    ): CommandListManager {
+        val classicalFilters = settings.classicalFilters.split(",")
+            .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
+        val magickFilters = settings.magickFilters.split(",")
+            .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
+        val labels = context.resources.getStringArray(
+            com.matuncnn.app.R.array.style_array
+        )
+        return CommandListManager(
+            presetLabels = labels,
+            extraPath = settings.extraPath,
+            extraCommand = settings.extraCommand,
+            classicalFilters = classicalFilters,
+            magickFilters = magickFilters,
+            workingDir = workDir
+        ).also { it.loadCustomLabels(settings.customLabelsJson) }
+    }
+
+    private fun resolveSelectedIndex(manager: CommandListManager, requested: Int): Int {
+        val items = manager.getCommandItems(false)
+        if (items.getOrNull(requested)?.available == true) return requested
+        return items.indexOfFirst { it.available }.takeIf { it >= 0 } ?: requested
     }
 
     fun handleSendIntent(intent: Intent?) {
@@ -529,21 +565,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             // Rebuild command manager only when command-defining settings changed.
             val context = getApplication<Application>()
-            val classicalFilters = newSettings.classicalFilters.split(",")
-                .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
-            val magickFilters = newSettings.magickFilters.split(",")
-                .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
-            val labels = context.resources.getStringArray(com.matuncnn.app.R.array.style_array)
+            val app = getApplication<MatUnCnnApp>()
+            val manager = withContext(Dispatchers.Default) {
+                createCommandManager(newSettings, context, app.workDir)
+            }
+            val state = _uiState.value
+            val requestedIndex = state.selectedCommandIndex
+            val resolvedIndex = resolveSelectedIndex(manager, requestedIndex)
 
-            val manager = CommandListManager(
-                presetLabels = labels,
-                extraPath = newSettings.extraPath,
-                extraCommand = newSettings.extraCommand,
-                classicalFilters = classicalFilters,
-                magickFilters = magickFilters
-            ).also { it.loadCustomLabels(newSettings.customLabelsJson) }
-
-            _uiState.update { it.copy(commandManager = manager) }
+            _uiState.update {
+                it.copy(
+                    commandManager = manager,
+                    selectedCommandIndex = resolvedIndex,
+                    commandText = if (resolvedIndex != requestedIndex) {
+                        manager.getCommandAt(resolvedIndex)
+                    } else {
+                        it.commandText
+                    }
+                )
+            }
         }
     }
 
@@ -581,9 +621,153 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retryDownload() {
+        if (_uiState.value.isDownloadingModels) return
+        startModelDownload()
+    }
+
+    fun toggleModelPack(id: String) {
+        val state = _uiState.value
+        if (state.isDownloadingModels) return
+        if (id in state.installedModelPacks || ModelPacks.byId(id) == null) return
+        val selected = state.selectedModelPacks.toMutableSet()
+        if (!selected.add(id)) selected.remove(id)
+        _uiState.update { it.copy(selectedModelPacks = selected) }
+    }
+
+    fun selectRecommendedModels() {
+        val state = _uiState.value
+        if (state.isDownloadingModels) return
+        val selected = ModelPacks.DEFAULT_SELECTION
+            .filterNot { it in state.installedModelPacks }
+            .toSet()
+        _uiState.update { it.copy(selectedModelPacks = selected) }
+    }
+
+    fun clearModelSelection() {
+        if (_uiState.value.isDownloadingModels) return
+        _uiState.update { it.copy(selectedModelPacks = emptySet()) }
+    }
+
+    fun startModelDownload() {
+        val state = _uiState.value
+        if (state.isDownloadingModels) return
+        val selected = state.selectedModelPacks
+            .filter { ModelPacks.byId(it) != null }
+            .toSet()
+        if (selected.isEmpty()) {
+            _uiState.update {
+                it.copy(downloadProgress = DownloadProgress(error = "Select at least one model pack to download"))
+            }
+            return
+        }
+
+        val app = getApplication<MatUnCnnApp>()
+        val initial = state.modelDownloaderInitial
+        _uiState.update {
+            it.copy(
+                isDownloadingModels = true,
+                downloadProgress = DownloadProgress(message = "Preparing download...")
+            )
+        }
+
         viewModelScope.launch {
-            _uiState.update { it.copy(downloadProgress = DownloadProgress(message = "Retrying...")) }
-            initializeApp()
+            val result = AssetsDownloader.downloadPacks(app.workDir, selected) { progress ->
+                _uiState.update { it.copy(downloadProgress = progress) }
+            }
+            val installed = withContext(Dispatchers.IO) { ModelPacks.installedIds(app.workDir) }
+
+            if (result.isSuccess) {
+                if (initial) {
+                    finishInitialization(installed)
+                } else {
+                    applyDownloadedModels(installed)
+                }
+            } else {
+                val error = result.exceptionOrNull()?.message ?: "Download failed"
+                DebugLog.log("Assets", "Download failed: $error")
+                _uiState.update {
+                    it.copy(
+                        isDownloadingModels = false,
+                        installedModelPacks = installed,
+                        downloadProgress = DownloadProgress(
+                            message = "Download failed",
+                            error = error
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun applyDownloadedModels(installed: Set<String>) {
+        val state = _uiState.value
+        val context = getApplication<Application>()
+        val app = getApplication<MatUnCnnApp>()
+        val manager = withContext(Dispatchers.Default) {
+            createCommandManager(state.settings, context, app.workDir)
+        }
+        val requestedIndex = state.selectedCommandIndex
+        val resolvedIndex = resolveSelectedIndex(manager, requestedIndex)
+
+        _uiState.update {
+            it.copy(
+                commandManager = manager,
+                selectedCommandIndex = resolvedIndex,
+                commandText = if (resolvedIndex != requestedIndex) {
+                    manager.getCommandAt(resolvedIndex)
+                } else {
+                    it.commandText
+                },
+                installedModelPacks = installed,
+                selectedModelPacks = emptySet(),
+                isDownloadingModels = false,
+                downloadProgress = null,
+                modelDownloaderInitial = false
+            )
+        }
+    }
+
+    fun resetModelDownloadError() {
+        if (_uiState.value.isDownloadingModels) return
+        _uiState.update {
+            it.copy(downloadProgress = DownloadProgress(message = "Choose models to download"))
+        }
+    }
+
+    fun cancelModelDownload() {
+        val state = _uiState.value
+        if (state.isDownloadingModels || !state.isInitialized) return
+        _uiState.update {
+            it.copy(
+                downloadProgress = null,
+                modelDownloaderInitial = false,
+                selectedModelPacks = emptySet()
+            )
+        }
+    }
+
+    fun openModelManager() {
+        val state = _uiState.value
+        if (!assetsReady.get() || state.downloadProgress != null || state.isDownloadingModels) return
+        if (state.isProcessing) {
+            _uiState.update { it.copy(statusMessage = "Finish processing before managing models") }
+            return
+        }
+        val app = getApplication<MatUnCnnApp>()
+        viewModelScope.launch {
+            val installed = withContext(Dispatchers.IO) {
+                app.ensureWorkDir()
+                ModelPacks.installedIds(app.workDir)
+            }
+            _uiState.update {
+                it.copy(
+                    downloadProgress = DownloadProgress(message = "Choose models to download"),
+                    modelDownloaderInitial = false,
+                    isDownloadingModels = false,
+                    selectedModelPacks = emptySet(),
+                    installedModelPacks = installed
+                )
+            }
         }
     }
 

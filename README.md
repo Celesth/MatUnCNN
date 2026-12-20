@@ -15,7 +15,7 @@ Android native image upscaler powered by ncnn. Uses AI models to upscale images 
 - **Output Preview** — view and compare inline; save or share the result
 - **Result Caching** — in-memory LRU cache avoids redundant processing
 - **Noexec Bypass** — runs binaries on noexec-mounted filesystems via `/proc/self/fd`
-- **Dynamic Asset Download** — model files fetched from GitLab Releases on first launch
+- **Dynamic Model Downloads** — pick model packs on first launch, only selected packs are downloaded, and add more anytime without re-downloading installed models (assets from GitLab Releases)
 - **Debug Log** — 500-entry ring buffer with copy-to-clipboard and file save
 - **Image Compression** — re-encode results to JPEG or lossy WebP with adjustable quality and maximum dimension, automatically or on demand
 - **Material 3 UI** — light/dark theme, bottom navigation, card-based settings, bottom-sheet model picker, scrollable category tabs
@@ -30,7 +30,7 @@ Android native image upscaler powered by ncnn. Uses AI models to upscale images 
 
 Download the latest APK from the [Releases](https://gitlab.com/celesth/matuncnn/-/releases) page and install it.
 
-Model assets are downloaded automatically on first launch.
+On first launch you choose which model packs to download; the required runtime files are installed automatically. You can add or manage model packs later from **Settings → Models** or the model picker.
 
 ## Building
 
@@ -42,9 +42,9 @@ Requires JDK 17 and Android SDK (command-line tools).
 
 ## Usage
 
-1. Launch the app — assets download on first run
+1. Launch the app — choose the model packs you want to download
 2. Tap the image card to select an image
-3. Choose a model from the dropdown
+3. Choose a model from the dropdown; use **Manage models** to add more packs later
 4. Tap **Run** to upscale
 5. View the result in the output card; save or share from there
 

@@ -4,7 +4,8 @@ data class CommandItem(
     val command: String,
     val defaultLabel: String,
     val customLabel: String = "",
-    val programType: String = ""
+    val programType: String = "",
+    val available: Boolean = true
 ) {
     val displayLabel: String
         get() = if (customLabel.isNotBlank()) customLabel else defaultLabel

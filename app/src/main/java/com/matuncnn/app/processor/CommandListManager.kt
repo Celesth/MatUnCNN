@@ -3,6 +3,7 @@ package com.matuncnn.app.processor
 import android.util.Log
 import com.matuncnn.app.model.CommandItem
 import com.matuncnn.app.model.ProgramType
+import com.matuncnn.app.util.ModelPacks
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
@@ -12,7 +13,8 @@ class CommandListManager(
     extraPath: String,
     extraCommand: String,
     classicalFilters: Array<String>,
-    magickFilters: Array<String>
+    magickFilters: Array<String>,
+    private val workingDir: String = ""
 ) {
     val commandList: Array<String>
     val defaultLabels: Array<String>
@@ -51,9 +53,42 @@ class CommandListManager(
                 customLabel = if (useCustomLabel) {
                     customLabelMap[commandFingerprint(cmd)] ?: ""
                 } else "",
-                programType = ProgramType.fromCommand(cmd)?.id ?: ""
+                programType = ProgramType.fromCommand(cmd)?.id ?: "",
+                available = isCommandAvailable(cmd)
             )
         }
+    }
+
+    private fun isCommandAvailable(command: String): Boolean {
+        if (workingDir.isBlank()) return true
+        val root = File(workingDir)
+        val trimmed = command.trim()
+        val binary = trimmed.substringBefore(' ').removePrefix("./")
+        if (binary.isNotBlank() && !binary.contains('/') && !File(root, binary).exists()) return false
+
+        val modelMatch = Regex("""\s-m\s+("[^"]+"|\S+)""").find(trimmed) ?: return true
+        val rawPath = modelMatch.groupValues[1].trim('"')
+        if (!looksLikeModelPath(rawPath)) return true
+        val model = File(rawPath).let { if (it.isAbsolute) it else File(root, rawPath) }
+        if (!model.exists()) return false
+        if (model.isDirectory) {
+            val hasWeights = model.listFiles()?.any { file ->
+                file.isFile && file.length() > 0L && ModelPacks.hasModelWeights(file.name)
+            } == true
+            if (!hasWeights) return false
+        }
+        return true
+    }
+
+    private fun looksLikeModelPath(path: String): Boolean {
+        return path.contains('/') ||
+            path.contains('\\') ||
+            path.startsWith("models-") ||
+            path.startsWith("models_") ||
+            path.startsWith(".") ||
+            path.endsWith(".mnn") ||
+            path.endsWith(".bin") ||
+            path.endsWith(".param")
     }
 
     fun getDisplayLabels(useCustomLabel: Boolean): Array<String> {
@@ -133,7 +168,7 @@ class CommandListManager(
         val COMMAND_0 = arrayOf(
             "./realsr-ncnn -i input.png -o output.png  -m models-Real-ESRGAN-anime",
             "./realsr-ncnn -i input.png -o output.png  -m models-Real-ESRGAN",
-            "./realsr-ncnn -i input.png -o output.png  -m models-Real-ESRGANv3-general -s 4",
+            "./realsr-ncnn -i input.png -o output.png  -m models-RealeSR-general-v3 -s 4",
             "./realsr-ncnn -i input.png -o output.png  -m models-Real-ESRGANv3-anime -s 2",
             "./realsr-ncnn -i input.png -o output.png  -m models-Real-ESRGANv3-anime -s 3",
             "./realsr-ncnn -i input.png -o output.png  -m models-Real-ESRGANv3-anime -s 4",

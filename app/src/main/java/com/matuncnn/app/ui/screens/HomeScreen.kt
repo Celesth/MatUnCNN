@@ -72,6 +72,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -477,6 +478,7 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
         state.commandManager?.getCommandItems(state.settings.useCustomLabel) ?: emptyList()
     }
     val selectedItem = commands.getOrNull(state.selectedCommandIndex)
+    val availableCount = remember(commands) { commands.count { it.available } }
     val selectedLabel = selectedItem?.displayLabel?.ifBlank { "Select model" } ?: "Select model"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -505,7 +507,7 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Model", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${commands.size} available models",
+                        "$availableCount available models",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -578,11 +580,15 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
             sheetState = sheetState
         ) {
             var query by remember { mutableStateOf("") }
-            val filtered = remember(commands, query) {
+            val visibleCommands = remember(commands) {
+                commands.mapIndexed { index, item -> index to item }
+                    .filter { (_, item) -> item.available }
+            }
+            val filtered = remember(visibleCommands, query) {
                 if (query.isBlank()) {
-                    commands.mapIndexed { index, item -> index to item }
+                    visibleCommands
                 } else {
-                    commands.mapIndexed { index, item -> index to item }.filter { (_, item) ->
+                    visibleCommands.filter { (_, item) ->
                         item.displayLabel.contains(query, ignoreCase = true) ||
                             item.command.contains(query, ignoreCase = true)
                     }
@@ -592,12 +598,26 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text("Choose a model", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    "${filtered.size} of ${commands.size} models",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${filtered.size} of ${visibleCommands.size} installed models",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            showSheet = false
+                            viewModel.openModelManager()
+                        }
+                    ) {
+                        Text("Manage models")
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
