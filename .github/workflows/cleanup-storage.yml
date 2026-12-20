@@ -1,0 +1,51 @@
+name: Cleanup Old Artifacts & Packages
+
+on:
+  schedule:
+    - cron: "0 3 * * 0" # Weekly on Sunday at 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  packages: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old workflow artifacts (keep newest 3)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner, repo, per_page: 100 }
+            );
+            artifacts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+            for (const artifact of artifacts.slice(3)) {
+              await github.rest.actions.deleteArtifact({
+                owner,
+                repo,
+                artifact_id: artifact.id,
+              });
+            }
+
+      - name: Delete old package versions (keep newest 3)
+        env:
+          GH_TOKEN: ${{ secrets.PKG_CLEANUP_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          OWNER="${{ github.repository_owner }}"
+          PKG_TYPE="container"
+          PKG_NAME="matuncnn"
+
+          VERSIONS=$(gh api \
+            -H "Accept: application/vnd.github+json" \
+            "/users/${OWNER}/packages/${PKG_TYPE}/${PKG_NAME}/versions?per_page=100" \
+            --jq '.[].id' 2>/dev/null || true)
+
+          echo "$VERSIONS" | tail -n +4 | while read -r vid; do
+            [ -n "$vid" ] || continue
+            gh api --method DELETE \
+              "/users/${OWNER}/packages/${PKG_TYPE}/${PKG_NAME}/versions/${vid}" || true
+          done
