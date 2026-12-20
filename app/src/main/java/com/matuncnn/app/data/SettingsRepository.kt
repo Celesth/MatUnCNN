@@ -47,6 +47,10 @@ class SettingsRepository(private val context: Context) {
             hiddenPrograms = (prefs[HIDDEN_PROGRAMS] ?: "").split(",")
                 .filter { it.isNotBlank() }.toSet(),
             customLabelsJson = prefs[CUSTOM_LABELS_JSON] ?: "",
+            compressOutput = prefs[COMPRESS_OUTPUT] ?: false,
+            compressionFormat = prefs[COMPRESSION_FORMAT] ?: 1,
+            compressionQuality = prefs[COMPRESSION_QUALITY] ?: 85,
+            compressionMaxDimension = prefs[COMPRESSION_MAX_DIMENSION] ?: 0,
         )
     }
 
@@ -81,6 +85,10 @@ class SettingsRepository(private val context: Context) {
             prefs[MNN_BACKEND] = updated.mnnBackend
             prefs[HIDDEN_PROGRAMS] = updated.hiddenPrograms.joinToString(",")
             prefs[CUSTOM_LABELS_JSON] = updated.customLabelsJson
+            prefs[COMPRESS_OUTPUT] = updated.compressOutput
+            prefs[COMPRESSION_FORMAT] = updated.compressionFormat
+            prefs[COMPRESSION_QUALITY] = updated.compressionQuality
+            prefs[COMPRESSION_MAX_DIMENSION] = updated.compressionMaxDimension
         }
     }
 
@@ -116,6 +124,10 @@ class SettingsRepository(private val context: Context) {
             hiddenPrograms = (prefs[HIDDEN_PROGRAMS] ?: "").split(",")
                 .filter { it.isNotBlank() }.toSet(),
             customLabelsJson = prefs[CUSTOM_LABELS_JSON] ?: "",
+            compressOutput = prefs[COMPRESS_OUTPUT] ?: false,
+            compressionFormat = prefs[COMPRESSION_FORMAT] ?: 1,
+            compressionQuality = prefs[COMPRESSION_QUALITY] ?: 85,
+            compressionMaxDimension = prefs[COMPRESSION_MAX_DIMENSION] ?: 0,
         )
     }
 
@@ -147,6 +159,10 @@ class SettingsRepository(private val context: Context) {
         private val MNN_BACKEND = intPreferencesKey("mnnBackend")
         private val HIDDEN_PROGRAMS = stringPreferencesKey("hiddenPrograms")
         private val CUSTOM_LABELS_JSON = stringPreferencesKey("customLabelsJson")
+        private val COMPRESS_OUTPUT = booleanPreferencesKey("compressOutput")
+        private val COMPRESSION_FORMAT = intPreferencesKey("compressionFormat")
+        private val COMPRESSION_QUALITY = intPreferencesKey("compressionQuality")
+        private val COMPRESSION_MAX_DIMENSION = intPreferencesKey("compressionMaxDimension")
     }
 }
 
@@ -177,5 +193,9 @@ data class AppSettings(
     val notify: Int = 2,
     val mnnBackend: Int = 3,
     val hiddenPrograms: Set<String> = emptySet(),
-    val customLabelsJson: String = ""
+    val customLabelsJson: String = "",
+    val compressOutput: Boolean = false,
+    val compressionFormat: Int = 1, // 0 = JPEG, 1 = WebP
+    val compressionQuality: Int = 85,
+    val compressionMaxDimension: Int = 0 // 0 = keep original dimensions
 )

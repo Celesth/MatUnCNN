@@ -35,7 +35,7 @@ data class RunTask(
 
 interface TaskCallback {
     fun onProgress(line: String)
-    fun onTaskCompleted(task: RunTask, success: Boolean)
+    suspend fun onTaskCompleted(task: RunTask, success: Boolean)
     fun onAllCompleted(allSuccess: Boolean)
     fun onError(error: String)
 }

@@ -28,6 +28,7 @@ import com.matuncnn.app.util.AssetsCopyer
 import com.matuncnn.app.util.AssetsDownloader
 import com.matuncnn.app.util.DebugLog
 import com.matuncnn.app.util.DownloadProgress
+import com.matuncnn.app.util.ImageCompressor
 import com.matuncnn.app.util.PreprocessToPng
 import com.matuncnn.app.util.ProgressLogHelper
 import com.matuncnn.app.util.UpscaleCache
@@ -73,7 +74,8 @@ data class MainUiState(
     val elapsedSeconds: Float = 0f,
     val etaSeconds: Long = 0L,
     val batchIndex: Int = 0,
-    val batchTotal: Int = 0
+    val batchTotal: Int = 0,
+    val compressionSummary: String = ""
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -253,7 +255,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     outputFilePath = null,
                     outputImageExists = false,
                     logText = "",
-                    statusMessage = ""
+                    statusMessage = "",
+                    compressionSummary = ""
                 )
             }
         }
@@ -278,7 +281,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     outputFilePath = null,
                     outputImageExists = false,
                     logText = "",
-                    statusMessage = ""
+                    statusMessage = "",
+                    compressionSummary = ""
                 )
             }
         }
@@ -336,7 +340,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     elapsedSeconds = 0f,
                     etaSeconds = 0L,
                     batchIndex = 0,
-                    batchTotal = 0
+                    batchTotal = 0,
+                    compressionSummary = ""
                 )
             }
 
@@ -364,11 +369,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     progressLogHelper.appendLine("> $finalCmd")
                 }
 
+                val compressionKey = if (settings.compressOutput) {
+                    "compress-${settings.compressionFormat}-${settings.compressionQuality}-${settings.compressionMaxDimension}"
+                } else {
+                    "original"
+                }
                 val cacheKey = UpscaleCache.buildKey(
                     job.uri?.toString() ?: job.path ?: job.baseName,
                     template,
                     4
-                )
+                ) + "|$compressionKey"
                 val cached = UpscaleCache.get(cacheKey)
                 if (cached != null && File(cached).exists()) {
                     DebugLog.log("Cache", "HIT: $cacheKey -> $cached")
@@ -377,10 +387,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             outputFilePath = cached,
                             outputImageExists = true,
                             scaleText = scaleText,
-                            batchIndex = i + 1
+                            batchIndex = i + 1,
+                            compressionSummary = ""
                         )
                     }
-                    if (settings.autoSave) saveFileToGallery(File(cached))
+                    if (settings.autoSave) {
+                        withContext(Dispatchers.IO) { saveFileToGallery(File(cached)) }
+                    }
                     continue
                 }
 
@@ -492,12 +505,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSettings(newSettings: AppSettings) {
+        val prev = _uiState.value.settings
         _uiState.update {
-            it.copy(settings = newSettings, useCpuFallback = newSettings.useCPU || !it.hasVulkan)
+            it.copy(
+                settings = newSettings,
+                useCpuFallback = newSettings.useCPU || !it.hasVulkan,
+                showCommandInput = if (newSettings.showSearchView != prev.showSearchView) {
+                    newSettings.showSearchView
+                } else {
+                    it.showCommandInput
+                }
+            )
         }
         viewModelScope.launch {
             settingsRepo.update { newSettings }
-            // Rebuild command manager
+
+            val needsRebuild = prev.extraPath != newSettings.extraPath ||
+                prev.extraCommand != newSettings.extraCommand ||
+                prev.classicalFilters != newSettings.classicalFilters ||
+                prev.magickFilters != newSettings.magickFilters ||
+                prev.customLabelsJson != newSettings.customLabelsJson
+            if (!needsRebuild) return@launch
+
+            // Rebuild command manager only when command-defining settings changed.
             val context = getApplication<Application>()
             val classicalFilters = newSettings.classicalFilters.split(",")
                 .map { it.trim() }.filter { it.isNotBlank() }.toTypedArray()
@@ -514,6 +544,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ).also { it.loadCustomLabels(newSettings.customLabelsJson) }
 
             _uiState.update { it.copy(commandManager = manager) }
+        }
+    }
+
+    fun compressCurrentOutput() {
+        val state = _uiState.value
+        val path = state.outputFilePath ?: return
+        if (state.isProcessing) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Compressing...") }
+            val settings = state.settings
+            val result = withContext(Dispatchers.IO) {
+                ImageCompressor.compress(
+                    input = File(path),
+                    format = settings.compressionFormat,
+                    quality = settings.compressionQuality,
+                    maxDimension = settings.compressionMaxDimension
+                )
+            }
+            if (result != null) {
+                val summary = result.summary()
+                DebugLog.log("Compress", "Manual compress: ${result.file.name} $summary")
+                _uiState.update {
+                    it.copy(
+                        outputFilePath = result.file.absolutePath,
+                        outputImageExists = true,
+                        compressionSummary = summary,
+                        statusMessage = "Compressed: $summary"
+                    )
+                }
+            } else {
+                DebugLog.log("Compress", "Manual compression failed for $path")
+                _uiState.update { it.copy(statusMessage = "Compression failed") }
+            }
         }
     }
 
@@ -657,24 +720,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        override fun onTaskCompleted(task: RunTask, success: Boolean) {
-            if (success && task.outputPath != null) {
-                val outFile = File(task.outputPath)
+        override suspend fun onTaskCompleted(task: RunTask, success: Boolean) {
+            val outputPath = task.outputPath
+            if (success && outputPath != null) {
+                val outFile = File(outputPath)
                 if (outFile.exists() && outFile.length() > 0) {
-                    task.cacheKey?.let { UpscaleCache.put(it, task.outputPath) }
+                    val settings = _uiState.value.settings
+                    var finalPath = outputPath
+                    var summary = ""
+                    if (settings.compressOutput) {
+                        val result = withContext(Dispatchers.IO) {
+                            ImageCompressor.compress(
+                                input = outFile,
+                                format = settings.compressionFormat,
+                                quality = settings.compressionQuality,
+                                maxDimension = settings.compressionMaxDimension
+                            )
+                        }
+                        if (result != null) {
+                            finalPath = result.file.absolutePath
+                            summary = result.summary()
+                            DebugLog.log("Compress", "Auto-compressed ${outFile.name} -> ${result.file.name}: $summary")
+                        } else {
+                            DebugLog.log("Compress", "Auto-compression failed for ${outFile.name}; keeping original")
+                        }
+                    }
+                    task.cacheKey?.let { UpscaleCache.put(it, finalPath) }
                     _uiState.update {
                         it.copy(
-                            outputFilePath = task.outputPath,
+                            outputFilePath = finalPath,
                             outputImageExists = true,
                             scaleText = task.scaleText,
+                            compressionSummary = summary,
                             batchIndex = task.id + 1
                         )
                     }
                     if (_uiState.value.settings.autoSave) {
-                        saveFileToGallery(outFile)
+                        withContext(Dispatchers.IO) { saveFileToGallery(File(finalPath)) }
                     }
                 } else {
-                    DebugLog.log("Output", "File missing or empty: ${task.outputPath}")
+                    DebugLog.log("Output", "File missing or empty: $outputPath")
                 }
             } else {
                 _uiState.update { it.copy(batchIndex = task.id + 1) }

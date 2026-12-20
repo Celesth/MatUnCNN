@@ -1,7 +1,9 @@
 package com.matuncnn.app.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,22 +12,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import com.matuncnn.app.ui.theme.AppColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,19 +41,32 @@ fun DownloadScreen(
     progress: DownloadProgress,
     onRetry: () -> Unit
 ) {
+    val isError = progress.error.isNotBlank()
+    val container = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
+    val onContainer = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
+        modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (progress.error.isNotBlank()) {
-            Icon(
-                Icons.Filled.ErrorOutline,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = AppColors.statusError
-            )
-            Spacer(Modifier.height(16.dp))
+        Surface(
+            shape = CircleShape,
+            color = container,
+            modifier = Modifier.size(84.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isError) Icons.Filled.ErrorOutline else Icons.Filled.CloudDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
+                    tint = onContainer
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+
+        if (isError) {
             Text(
                 "Download Failed",
                 style = MaterialTheme.typography.headlineSmall,
@@ -62,19 +80,12 @@ fun DownloadScreen(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onRetry) {
+            Button(onClick = onRetry, shape = RoundedCornerShape(14.dp)) {
                 Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text("Retry")
             }
         } else {
-            Icon(
-                Icons.Filled.CloudDownload,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(16.dp))
             Text(
                 "Setting up MatUnCNN",
                 style = MaterialTheme.typography.headlineSmall,
@@ -89,9 +100,10 @@ fun DownloadScreen(
             )
             Spacer(Modifier.height(24.dp))
 
-            Card(
+            ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(2.dp)
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     val isExtracting = progress.message.startsWith("Extracting")
@@ -99,28 +111,20 @@ fun DownloadScreen(
 
                     if (hasTotal) {
                         val animatedProgress by animateFloatAsState(
-                            targetValue = progress.bytesDownloaded.toFloat() / progress.totalBytes,
+                            targetValue = (progress.bytesDownloaded.toFloat() / progress.totalBytes).coerceIn(0f, 1f),
                             label = "progress"
                         )
                         LinearProgressIndicator(
                             progress = { animatedProgress },
-                            modifier = Modifier.fillMaxWidth().height(8.dp)
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
                         )
                     } else {
-                        val infiniteProgress by androidx.compose.animation.core.animateFloatAsState(
-                            targetValue = 1f,
-                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                animation = androidx.compose.animation.core.tween(1500),
-                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                            ), label = "infinite"
-                        )
                         LinearProgressIndicator(
-                            progress = { infiniteProgress },
-                            modifier = Modifier.fillMaxWidth().height(8.dp)
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     if (hasTotal) {
                         Row(
@@ -129,7 +133,8 @@ fun DownloadScreen(
                         ) {
                             Text(
                                 formatBytes(progress.bytesDownloaded),
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 formatBytes(progress.totalBytes),
@@ -138,21 +143,23 @@ fun DownloadScreen(
                             )
                         }
                         val pct = (progress.bytesDownloaded * 100 / progress.totalBytes).toInt()
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             "$pct%",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center
                         )
                     }
 
                     if (isExtracting) {
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             progress.message,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurface

@@ -17,8 +17,9 @@ Android native image upscaler powered by ncnn. Uses AI models to upscale images 
 - **Noexec Bypass** — runs binaries on noexec-mounted filesystems via `/proc/self/fd`
 - **Dynamic Asset Download** — model files fetched from GitLab Releases on first launch
 - **Debug Log** — 500-entry ring buffer with copy-to-clipboard and file save
-- **Customizable** — tile size, thread count, save format/name, notification mode, custom command arguments
-- **Material 3 UI** — dark theme, bottom navigation, scrollable settings tabs
+- **Image Compression** — re-encode results to JPEG or lossy WebP with adjustable quality and maximum dimension, automatically or on demand
+- **Material 3 UI** — light/dark theme, bottom navigation, card-based settings, bottom-sheet model picker, scrollable category tabs
+- **Customizable** — tile size, thread count, save format/name, notification mode, compression settings, custom command arguments
 
 ## Requirements
 
