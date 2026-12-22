@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -62,7 +61,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -72,7 +70,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -100,7 +97,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -114,11 +110,13 @@ import com.matuncnn.app.ui.components.GroupedCard
 import com.matuncnn.app.ui.components.IosButton
 import com.matuncnn.app.ui.components.IosButtonStyle
 import com.matuncnn.app.ui.components.IosDivider
-import com.matuncnn.app.ui.components.IosIconBadge
 import com.matuncnn.app.ui.components.IosLargeTitle
 import com.matuncnn.app.ui.components.IosPill
 import com.matuncnn.app.ui.components.IosSectionHeader
-import com.matuncnn.app.ui.theme.IosPalette
+import com.matuncnn.app.ui.components.IosSwitch
+import com.matuncnn.app.ui.components.SquirclePillShape
+import com.matuncnn.app.ui.components.TextInset
+import com.matuncnn.app.ui.components.bitChordTextFieldColors
 import com.matuncnn.app.viewmodel.MainUiState
 import com.matuncnn.app.viewmodel.MainViewModel
 import java.io.File
@@ -166,10 +164,8 @@ fun HomeScreen(
                         IosPill(
                             text = if (state.useCpuFallback) "CPU" else "GPU",
                             icon = Icons.Filled.Memory,
-                            container = if (state.useCpuFallback) MaterialTheme.colorScheme.tertiaryContainer
-                            else MaterialTheme.colorScheme.secondaryContainer,
-                            content = if (state.useCpuFallback) MaterialTheme.colorScheme.onTertiaryContainer
-                            else MaterialTheme.colorScheme.onSecondaryContainer
+                            container = MaterialTheme.colorScheme.surfaceVariant,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 )
@@ -195,8 +191,10 @@ fun HomeScreen(
                         Button(
                             onClick = {},
                             enabled = false,
-                            modifier = Modifier.fillMaxWidth().height(54.dp),
-                            shape = RoundedCornerShape(16.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = remember { SquirclePillShape() }
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
@@ -244,8 +242,8 @@ fun HomeScreen(
                         IosPill(
                             text = "Ready",
                             icon = Icons.Filled.Check,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer
+                            container = MaterialTheme.colorScheme.surfaceVariant,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -274,30 +272,38 @@ fun HomeScreen(
 private fun HomeLoadingState() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(78.dp)
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Filled.Image,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.Image,
+                    contentDescription = null,
+                    modifier = Modifier.size(34.dp),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
             }
-            Spacer(Modifier.height(20.dp))
-            Text("MatUnCNN", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "MatUnCNN",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Preparing models...",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(20.dp))
-            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(26.dp),
+                strokeWidth = 2.5.dp,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -315,28 +321,28 @@ fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit, onSelectBa
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(148.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface)
                         .clickable { onSelectImage() },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IosIconBadge(
-                            icon = Icons.Filled.ImageSearch,
-                            tint = IosPalette.blue,
-                            badgeSize = 54.dp,
-                            iconSize = 27.dp
+                        Icon(
+                            imageVector = Icons.Filled.ImageSearch,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.onBackground
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "Choose an Image",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             "PNG, JPG, WEBP, BMP and more",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -351,7 +357,7 @@ fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit, onSelectBa
                         icon = Icons.Filled.ImageSearch,
                         onClick = onSelectImage,
                         modifier = Modifier.weight(1f),
-                        height = 48.dp
+                        height = 44.dp
                     )
                     IosButton(
                         text = "Batch",
@@ -359,7 +365,7 @@ fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit, onSelectBa
                         onClick = onSelectBatch,
                         style = IosButtonStyle.Tonal,
                         modifier = Modifier.weight(1f),
-                        height = 48.dp
+                        height = 44.dp
                     )
                 }
             }
@@ -378,24 +384,24 @@ fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit, onSelectBa
             }
         ) {
             Row(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AsyncImage(
                     model = thumbModel,
                     contentDescription = "Selected image",
                     modifier = Modifier
-                        .size(66.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .size(60.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface),
                     contentScale = ContentScale.Crop
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         state.inputFileName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -403,26 +409,25 @@ fun ImageSelectionCard(state: MainUiState, onSelectImage: () -> Unit, onSelectBa
                     if (batchCount > 0) {
                         Text(
                             "$batchCount images · batch mode",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         IosPill(
                             text = "Ready",
                             icon = Icons.Filled.Check,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer
+                            container = MaterialTheme.colorScheme.surface,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                FilledTonalButton(
+                IosButton(
+                    text = "Change",
                     onClick = { if (state.isMultipleFiles) onSelectBatch() else onSelectImage() },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text("Change")
-                }
+                    style = IosButtonStyle.Tonal,
+                    height = 36.dp
+                )
             }
         }
     }
@@ -448,22 +453,27 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { showSheet = true }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IosIconBadge(icon = Icons.Filled.Tune, tint = IosPalette.indigo)
-            Spacer(Modifier.width(12.dp))
+            Icon(
+                imageVector = Icons.Filled.Tune,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Active model",
+                    "ACTIVE MODEL",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(1.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     selectedLabel,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -480,14 +490,15 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                Icons.Filled.ExpandMore,
+                Icons.Filled.ChevronRight,
                 contentDescription = "Choose model",
+                modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         if (state.showCommandInput) {
-            IosDivider(startIndent = 14.dp)
+            IosDivider(startIndent = TextInset)
             OutlinedTextField(
                 value = state.commandText,
                 onValueChange = { viewModel.updateCommandText(it) },
@@ -496,37 +507,44 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
                 maxLines = 4,
                 label = { Text("Custom command") },
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = bitChordTextFieldColors()
             )
         }
 
-        IosDivider(startIndent = 56.dp)
+        IosDivider()
 
         // Manage models row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { viewModel.openModelManager() }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IosIconBadge(icon = Icons.Filled.Download, tint = IosPalette.green)
-            Spacer(Modifier.width(12.dp))
+            Icon(
+                imageVector = Icons.Filled.Download,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "Manage Models",
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     "${state.installedModelPacks.size} installed · $availableCount available",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Icon(
                 Icons.Filled.ChevronRight,
                 contentDescription = null,
+                modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -558,8 +576,8 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text(
                     "Choose a Model",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(2.dp))
                 Row(
@@ -568,7 +586,7 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
                 ) {
                     Text(
                         "${filtered.size} of ${visibleCommands.size} models available",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
@@ -589,7 +607,8 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
                     placeholder = { Text("Search models") },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = bitChordTextFieldColors()
                 )
                 Spacer(Modifier.height(12.dp))
 
@@ -598,18 +617,22 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        IosIconBadge(
-                            icon = Icons.Filled.Download,
-                            tint = IosPalette.blue,
-                            badgeSize = 48.dp,
-                            iconSize = 24.dp
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(10.dp))
-                        Text("No models installed", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "No models installed",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Download a model pack to start upscaling.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(14.dp))
@@ -634,33 +657,33 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         viewModel.selectCommand(originalIndex)
                                         showSheet = false
                                     },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             item.displayLabel,
                                             style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             item.command,
                                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                            color = (if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.85f),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -671,7 +694,7 @@ fun CommandSelectorCard(state: MainUiState, viewModel: MainViewModel) {
                                             Icons.Filled.Check,
                                             contentDescription = "Selected",
                                             modifier = Modifier.size(20.dp),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                            tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -697,13 +720,13 @@ private fun ProcessingProgressCard(state: MainUiState) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Processing",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     if (state.batchTotal > 1) {
                         Text(
                             "Image ${state.batchIndex.coerceIn(1, state.batchTotal)} of ${state.batchTotal}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -711,14 +734,18 @@ private fun ProcessingProgressCard(state: MainUiState) {
                 Text(
                     if (percent > 0f) "${percent.toInt()}%" else "Working...",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             Spacer(Modifier.height(12.dp))
             LinearProgressIndicator(
                 progress = { animated },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
             )
             if (state.elapsedSeconds > 0) {
                 Spacer(Modifier.height(10.dp))
@@ -728,7 +755,7 @@ private fun ProcessingProgressCard(state: MainUiState) {
                         val eta = formatEta(state.etaSeconds)
                         if (eta.isNotBlank()) append("  ·  $eta")
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -738,27 +765,30 @@ private fun ProcessingProgressCard(state: MainUiState) {
 
 @Composable
 private fun SystemNotice(state: MainUiState) {
-    val container = MaterialTheme.colorScheme.errorContainer
-    val content = MaterialTheme.colorScheme.onErrorContainer
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = container,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.Warning, null, Modifier.size(20.dp), tint = content)
-            Spacer(Modifier.width(10.dp))
+            Icon(
+                Icons.Filled.Warning,
+                null,
+                Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.error
+            )
+            Spacer(Modifier.width(12.dp))
             Text(
                 when {
                     !state.hasVulkan && state.useCpuFallback -> "Vulkan not available — using CPU mode"
                     !state.hasVulkan -> "Vulkan is not available. ncnn may not work."
                     else -> "CPU mode enabled — processing on CPU"
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = content
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -807,12 +837,12 @@ fun OutputPreviewCard(state: MainUiState) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Preview",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         previewSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -820,11 +850,11 @@ fun OutputPreviewCard(state: MainUiState) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "Split",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Switch(checked = compare, onCheckedChange = { compare = it })
+                    Spacer(Modifier.width(8.dp))
+                    IosSwitch(checked = compare, onCheckedChange = { compare = it })
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -848,42 +878,41 @@ fun OutputPreviewCard(state: MainUiState) {
             if (hasOriginal) {
                 Spacer(Modifier.height(10.dp))
                 val holdAlpha by animateFloatAsState(
-                    targetValue = if (showingOriginal) 0.8f else 1f,
+                    targetValue = if (showingOriginal) 0.86f else 1f,
                     label = "hold_alpha"
                 )
-                Surface(
+                val holdShape = remember { SquirclePillShape() }
+                val holdContainer = if (showingOriginal) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
+                val holdContent = if (showingOriginal) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onBackground
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
                         .graphicsLayer { alpha = holdAlpha }
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(holdShape)
+                        .background(holdContainer)
                         .clickable(
                             interactionSource = holdInteraction,
                             indication = null,
                             onClickLabel = "Hold to compare with original",
                             onClick = {}
                         ),
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (showingOriginal) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (showingOriginal) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onPrimaryContainer
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Filled.TouchApp,
                             contentDescription = null,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(19.dp),
+                            tint = holdContent
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             if (showingOriginal) "Showing Original" else "Hold to Compare",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                            color = holdContent
                         )
                     }
                 }
@@ -891,27 +920,23 @@ fun OutputPreviewCard(state: MainUiState) {
 
             if (metadata != null) {
                 Spacer(Modifier.height(12.dp))
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MetadataRow("Name", metadata.fileName)
-                        MetadataRow("Resolution", "${metadata.width} × ${metadata.height}")
-                        MetadataRow("Size", metadata.fileSize)
-                        MetadataRow("Format", metadata.format)
-                        MetadataRow("Scale", state.scaleText.ifBlank { "-" })
-                        if (state.compressionSummary.isNotBlank()) {
-                            MetadataRow("Compression", state.compressionSummary)
-                        }
-                        state.preservationReport?.let { report ->
-                            MetadataRow("Metadata", report.metadataLabel())
-                            MetadataRow("Alpha", report.alphaLabel())
-                        }
+                    MetadataRow("Name", metadata.fileName)
+                    MetadataRow("Resolution", "${metadata.width} × ${metadata.height}")
+                    MetadataRow("Size", metadata.fileSize)
+                    MetadataRow("Format", metadata.format)
+                    MetadataRow("Scale", state.scaleText.ifBlank { "-" })
+                    if (state.compressionSummary.isNotBlank()) {
+                        MetadataRow("Compression", state.compressionSummary)
+                    }
+                    state.preservationReport?.let { report ->
+                        MetadataRow("Metadata", report.metadataLabel())
+                        MetadataRow("Alpha", report.alphaLabel())
                     }
                 }
             }
@@ -936,8 +961,8 @@ private fun ZoomablePreview(model: Any?, contentDescription: String, cacheKey: S
         modifier = Modifier
             .fillMaxWidth()
             .height(300.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
             .onSizeChanged { boxSize = it }
             .pointerInput(cacheKey) {
                 detectTransformGestures { _, pan, zoom, _ ->
@@ -985,7 +1010,7 @@ private fun ZoomablePreview(model: Any?, contentDescription: String, cacheKey: S
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Could not load preview",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -993,8 +1018,9 @@ private fun ZoomablePreview(model: Any?, contentDescription: String, cacheKey: S
             is AsyncImagePainter.State.Success -> Unit
             else -> {
                 CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center).size(28.dp),
-                    strokeWidth = 3.dp
+                    modifier = Modifier.align(Alignment.Center).size(26.dp),
+                    strokeWidth = 2.5.dp,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -1002,7 +1028,7 @@ private fun ZoomablePreview(model: Any?, contentDescription: String, cacheKey: S
         if (scale > 1.01f) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
                 shadowElevation = 2.dp,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
             ) {
@@ -1014,7 +1040,12 @@ private fun ZoomablePreview(model: Any?, contentDescription: String, cacheKey: S
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Reset zoom", modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = "Reset zoom",
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
         }
@@ -1041,8 +1072,8 @@ private fun ComparePreview(state: MainUiState) {
         modifier = Modifier
             .fillMaxWidth()
             .height(300.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
             .onSizeChanged { containerWidth = it.width }
             .pointerInput(state.outputFilePath) {
                 detectDragGestures(
@@ -1082,25 +1113,25 @@ private fun ComparePreview(state: MainUiState) {
         Surface(
             modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
         ) {
             Text(
                 "Original",
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
         Surface(
             modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
         ) {
             Text(
                 "Upscaled",
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
@@ -1137,14 +1168,14 @@ private fun MetadataRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(96.dp)
+            modifier = Modifier.width(104.dp)
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
     }
@@ -1213,18 +1244,22 @@ fun EmptyOutputPlaceholder() {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            IosIconBadge(
-                icon = Icons.Filled.Image,
-                tint = IosPalette.gray,
-                badgeSize = 56.dp,
-                iconSize = 28.dp
+            Icon(
+                imageVector = Icons.Filled.Image,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(12.dp))
-            Text("No Result Yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "No Result Yet",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Spacer(Modifier.height(4.dp))
             Text(
                 "Choose an image and tap Start Upscaling to see the result here.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
@@ -1245,13 +1280,22 @@ fun LogCard(
     GroupedCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IosIconBadge(icon = Icons.Filled.BugReport, tint = IosPalette.orange)
-                Spacer(Modifier.width(10.dp))
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Log", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Log",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                     Text(
                         "${state.logText.lines().size} lines",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1276,8 +1320,8 @@ fun LogCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(170.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(10.dp)
                             .verticalScroll(rememberScrollState())
                     ) {

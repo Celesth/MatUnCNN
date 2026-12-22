@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,7 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,12 +65,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,13 +82,17 @@ import com.matuncnn.app.ui.components.GroupedCard
 import com.matuncnn.app.ui.components.IosButton
 import com.matuncnn.app.ui.components.IosButtonStyle
 import com.matuncnn.app.ui.components.IosDivider
-import com.matuncnn.app.ui.components.IosIconBadge
+import com.matuncnn.app.ui.components.IconGap
+import com.matuncnn.app.ui.components.IconSize
 import com.matuncnn.app.ui.components.IosLargeTitle
 import com.matuncnn.app.ui.components.IosPill
 import com.matuncnn.app.ui.components.IosSectionHeader
 import com.matuncnn.app.ui.components.IosSegmentedControl
 import com.matuncnn.app.ui.components.IosTabPill
 import com.matuncnn.app.ui.components.IosToggleRow
+import com.matuncnn.app.ui.components.RowInset
+import com.matuncnn.app.ui.components.SquirclePillShape
+import com.matuncnn.app.ui.components.bitChordTextFieldColors
 import com.matuncnn.app.ui.theme.IosPalette
 import com.matuncnn.app.util.DebugLog
 import com.matuncnn.app.util.DeviceInfo
@@ -122,19 +128,24 @@ fun SettingsScreen(viewModel: MainViewModel) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)) {
+        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) {
             IosLargeTitle(
                 title = "Settings",
                 subtitle = "Models, processing, output and compression"
             )
         }
 
+        val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+        val trackColor = Color(0xFF767680).copy(alpha = if (light) 0.12f else 0.24f)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(SquirclePillShape())
+                .background(trackColor)
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             tabs.forEachIndexed { index, tab ->
                 IosTabPill(
@@ -145,7 +156,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
 
         when (tabIndex) {
             0 -> GeneralTab(settings, viewModel)
@@ -175,32 +186,39 @@ private fun SettingsSection(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun CardHeader(
     icon: ImageVector,
-    tint: androidx.compose.ui.graphics.Color,
+    tint: Color,
     title: String,
     subtitle: String? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .heightIn(min = 52.dp)
+            .padding(horizontal = RowInset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IosIconBadge(icon = icon, tint = tint, badgeSize = 36.dp, iconSize = 19.dp)
-        Spacer(Modifier.width(12.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(IconSize),
+            tint = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.width(IconGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(1.dp))
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -242,7 +260,8 @@ private fun RoundedField(
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(12.dp),
+        colors = bitChordTextFieldColors()
     )
 }
 
@@ -265,49 +284,42 @@ private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IosIconBadge(
-                                icon = Icons.Filled.Folder,
-                                tint = IosPalette.orange,
-                                badgeSize = 42.dp,
-                                iconSize = 21.dp
+                            Icon(
+                                imageVector = Icons.Filled.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.onBackground
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     "Models & runtime",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Text(
                                     "${installedIds.size} of ${ModelPacks.ALL.size} packs installed",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    if (state.modelStorageBytes > 0L) {
-                                        ModelPacks.formatSize(state.modelStorageBytes)
-                                    } else {
-                                        "Not installed"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    "on disk",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                if (state.modelStorageBytes > 0L) {
+                                    ModelPacks.formatSize(state.modelStorageBytes)
+                                } else {
+                                    "Not installed"
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        IosDivider(startIndent = 16.dp)
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        IosDivider()
+                        Column(modifier = Modifier.padding(12.dp)) {
                             IosButton(
                                 text = "Manage models",
                                 icon = Icons.Filled.Download,
@@ -315,13 +327,13 @@ private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
                                 enabled = !state.isProcessing && !state.isDownloadingModels,
                                 style = IosButtonStyle.Tonal,
                                 modifier = Modifier.fillMaxWidth(),
-                                height = 46.dp
+                                height = 44.dp
                             )
                             if (state.isProcessing) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
                                     "Finish processing before downloading or removing models.",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -342,7 +354,7 @@ private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
                                 onRemove = { pendingRemove = pack }
                             )
                             if (index < ModelPacks.ALL.lastIndex) {
-                                IosDivider(startIndent = 62.dp)
+                                IosDivider()
                             }
                         }
                     }
@@ -352,9 +364,9 @@ private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
             item(key = "models_note") {
                 Text(
                     "Removing a pack deletes its model files and frees the listed storage. The shared runtime (about ${ModelPacks.CORE_SIZE_MB} MB) stays installed so other models keep working, and packs can be downloaded again at any time.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp)
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
             }
         }
@@ -367,19 +379,21 @@ private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
                 ?: "~${removeTarget.sizeMb} MB"
             AlertDialog(
                 onDismissRequest = { pendingRemove = null },
-                shape = RoundedCornerShape(24.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(22.dp),
                 icon = {
-                    IosIconBadge(
-                        icon = Icons.Filled.Delete,
-                        tint = IosPalette.red,
-                        badgeSize = 40.dp,
-                        iconSize = 20.dp
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = MaterialTheme.colorScheme.error
                     )
                 },
                 title = {
                     Text(
                         "Remove ${removeTarget.name}?",
                         style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
                 },
@@ -398,8 +412,7 @@ private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
                     }) {
                         Text(
                             "Remove",
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.SemiBold
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 },
@@ -424,22 +437,23 @@ private fun ModelPackSettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            .heightIn(min = 52.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IosIconBadge(
-            icon = if (installed) Icons.Filled.Check else Icons.Filled.CloudDownload,
-            tint = if (installed) IosPalette.green else IosPalette.blue,
-            badgeSize = 34.dp,
-            iconSize = 18.dp
+        Icon(
+            imageVector = if (installed) Icons.Filled.Check else Icons.Filled.CloudDownload,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     pack.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -448,15 +462,15 @@ private fun ModelPackSettingsRow(
                     Spacer(Modifier.width(6.dp))
                     IosPill(
                         text = "Installed",
-                        container = IosPalette.green.copy(alpha = 0.16f),
-                        content = IosPalette.green
+                        container = MaterialTheme.colorScheme.surface,
+                        content = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
             Spacer(Modifier.height(2.dp))
             Text(
                 pack.description,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(3.dp))
@@ -466,9 +480,8 @@ private fun ModelPackSettingsRow(
                 } else {
                     "${pack.category} · ~${pack.sizeMb} MB download"
                 },
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = if (installed) IosPalette.green else MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         if (installed) {
@@ -478,17 +491,9 @@ private fun ModelPackSettingsRow(
                 enabled = canRemove,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = "Remove ${pack.name}",
-                    modifier = Modifier.size(15.dp),
-                    tint = MaterialTheme.colorScheme.error.copy(alpha = if (canRemove) 1f else 0.4f)
-                )
-                Spacer(Modifier.width(4.dp))
                 Text(
                     "Remove",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.error.copy(alpha = if (canRemove) 1f else 0.4f),
                     maxLines = 1
                 )
@@ -517,7 +522,7 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
                         icon = Icons.Filled.Tune,
                         iconTint = IosPalette.orange
                     )
-                    IosDivider(startIndent = 58.dp)
+                    IosDivider()
                     IosToggleRow(
                         title = "Preprocess to PNG",
                         subtitle = "Convert input images to PNG before upscaling",
@@ -526,7 +531,7 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
                         icon = Icons.Filled.Image,
                         iconTint = IosPalette.blue
                     )
-                    IosDivider(startIndent = 58.dp)
+                    IosDivider()
                     IosToggleRow(
                         title = "Show command input",
                         subtitle = "Edit the command template on the home screen",
@@ -535,7 +540,7 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
                         icon = Icons.Filled.Terminal,
                         iconTint = IosPalette.gray
                     )
-                    IosDivider(startIndent = 58.dp)
+                    IosDivider()
                     IosToggleRow(
                         title = "Show final command",
                         subtitle = "Write the resolved command to the log",
@@ -544,7 +549,7 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
                         icon = Icons.Filled.Code,
                         iconTint = IosPalette.indigo
                     )
-                    IosDivider(startIndent = 58.dp)
+                    IosDivider()
                     IosToggleRow(
                         title = "Use custom labels",
                         subtitle = "Display custom model names when available",
@@ -558,29 +563,12 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
         }
 
         item(key = "tip") {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Filled.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Models, processing, output and advanced options each have their own pill above.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
+            Text(
+                "Models, processing, output and advanced options each have their own pill above.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
         }
     }
 }
@@ -605,11 +593,11 @@ private fun ProcessingTab(settings: AppSettings, viewModel: MainViewModel) {
                         icon = Icons.Filled.Memory,
                         iconTint = IosPalette.purple
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(16.dp)) {
                         TileSizeField(settings, viewModel)
                     }
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(16.dp)) {
                         RoundedField(
                             value = settings.threadCount,
@@ -631,7 +619,7 @@ private fun ProcessingTab(settings: AppSettings, viewModel: MainViewModel) {
                         title = "Appended arguments",
                         subtitle = "Extra flags added to NCNN commands"
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(16.dp)) {
                         RoundedField(
                             value = settings.extraCommand,
@@ -689,7 +677,7 @@ private fun OutputTab(settings: AppSettings, viewModel: MainViewModel) {
                         icon = Icons.Filled.PhotoLibrary,
                         iconTint = IosPalette.blue
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(16.dp)) {
                         SettingLabel("Save format")
                         Spacer(Modifier.height(6.dp))
@@ -734,7 +722,7 @@ private fun OutputTab(settings: AppSettings, viewModel: MainViewModel) {
                         icon = Icons.Filled.Compress,
                         iconTint = IosPalette.orange
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(16.dp)) {
                         SettingLabel("Compression format")
                         Spacer(Modifier.height(8.dp))
@@ -750,7 +738,7 @@ private fun OutputTab(settings: AppSettings, viewModel: MainViewModel) {
                             } else {
                                 "JPEG produces small files but discards transparency."
                             },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(16.dp))
@@ -769,7 +757,7 @@ private fun OutputTab(settings: AppSettings, viewModel: MainViewModel) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "The Compress button on the result preview uses these settings too. Source metadata and transparency are re-applied when the chosen format supports them.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -788,9 +776,8 @@ private fun QualitySlider(settings: AppSettings, viewModel: MainViewModel) {
         SettingLabel("Quality", modifier = Modifier.weight(1f))
         Text(
             "${(sliderValue * 100).roundToInt()}%",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground
         )
     }
     Slider(
@@ -802,7 +789,14 @@ private fun QualitySlider(settings: AppSettings, viewModel: MainViewModel) {
         },
         valueRange = 0.4f..1f,
         steps = 11,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        colors = SliderDefaults.colors(
+            thumbColor = MaterialTheme.colorScheme.primary,
+            activeTrackColor = MaterialTheme.colorScheme.primary,
+            inactiveTrackColor = MaterialTheme.colorScheme.outline,
+            activeTickColor = MaterialTheme.colorScheme.onPrimary,
+            inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     )
 }
 
@@ -824,7 +818,7 @@ private fun AdvancedTab(settings: AppSettings, viewModel: MainViewModel) {
                         title = "Model locations",
                         subtitle = "Custom model directories"
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(16.dp)) {
                         RoundedField(
                             value = settings.extraPath,
@@ -846,7 +840,7 @@ private fun AdvancedTab(settings: AppSettings, viewModel: MainViewModel) {
                         title = "Command presets",
                         subtitle = "Default commands and filter lists"
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(16.dp)) {
                         RoundedField(
                             value = settings.defaultCommand,
@@ -890,17 +884,17 @@ private fun AboutCard() {
             title = "MatUnCNN v${BuildConfig.VERSION_NAME}",
             subtitle = "AI image upscaling with ncnn and Vulkan"
         )
-        IosDivider(startIndent = 16.dp)
+        IosDivider()
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 "On-device upscaling with ncnn and Vulkan GPU acceleration, plus automatic model pack management.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 "by Celesth · v${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(14.dp))
@@ -959,7 +953,7 @@ private fun DebugTab() {
                         title = "Debug Log",
                         subtitle = "${logs.size} entries"
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -987,8 +981,8 @@ private fun DebugTab() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(340.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surface)
                                 .padding(10.dp)
                         ) {
                             Column(
@@ -1000,14 +994,14 @@ private fun DebugTab() {
                                 if (logs.isEmpty()) {
                                     Text(
                                         "No log entries yet.",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 } else {
                                     logs.forEach { entry ->
                                         Text(
                                             entry,
-                                            style = MaterialTheme.typography.bodySmall.copy(
+                                            style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontFamily = FontFamily.Monospace
                                             ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1032,10 +1026,10 @@ private fun DebugTab() {
                         title = "System information",
                         subtitle = "Build and device details"
                     )
-                    IosDivider(startIndent = 16.dp)
+                    IosDivider()
                     Text(
                         info,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
                     )
@@ -1051,7 +1045,7 @@ private fun DebugTab() {
 private fun SettingLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
     )
@@ -1071,7 +1065,8 @@ private fun SettingDropdown(options: List<String>, selectedIndex: Int, onSelecte
                 .fillMaxWidth()
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable),
             singleLine = true,
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(12.dp),
+            colors = bitChordTextFieldColors()
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEachIndexed { index, option ->

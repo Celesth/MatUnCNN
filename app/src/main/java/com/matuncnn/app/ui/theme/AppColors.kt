@@ -3,13 +3,17 @@ package com.matuncnn.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 object AppColors {
-    val statusProcessing = Color(0xFF0A84FF)
+    val statusProcessing = Color(0xFF8E8E93)
     val statusSuccess = Color(0xFF34C759)
     val statusError = Color(0xFFFF3B30)
     val statusIdle = Color(0xFF8E8E93)
 }
 
-/** Fixed iOS system colors used for the colored settings/model icon badges. */
+/**
+ * Restrained Apple system colours. BitChord's UI is black and white; these
+ * are only used where the platform itself carries meaning (destructive
+ * actions, the iOS switch) rather than for decorative icon badges.
+ */
 object IosPalette {
     val blue = Color(0xFF007AFF)
     val green = Color(0xFF34C759)

@@ -1,21 +1,38 @@
 package com.matuncnn.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,54 +41,134 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * iOS-inspired building blocks built on top of Material 3 primitives:
- * grouped inset cards, large titles, colored icon badges, pill buttons and
- * segmented controls. Keeping them here gives Home, Settings and the model
- * manager one consistent visual language.
+ * BitChord's Apple Music-inspired UIKit-style building blocks, built with
+ * Compose foundation + Material 3. The visual rules are deliberately strict:
+ *
+ * - black / white palette, with `surfaceVariant` grouped cards
+ * - 14dp inset grouped cards, uppercase section headers, plain glyphs
+ * - squircle pill buttons and segmented controls
+ * - the wide iOS switch with its own green track
+ * - a floating frosted pill bottom navigation bar
  */
+
+val GroupShape = RoundedCornerShape(14.dp)
+val GroupInset = 16.dp
+val RowInset = 16.dp
+val IconSize = 22.dp
+val IconGap = 14.dp
+val TextInset = RowInset + IconSize + IconGap
+
+/** A superellipse capsule, BitChord's Liquid Glass pill silhouette. */
+class SquirclePillShape(private val exponent: Float = 2.1f) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val r = min(size.width, size.height) / 2f
+        if (r <= 0f) return Outline.Rectangle(size.toRect())
+        val w = size.width
+        val h = size.height
+        val path = Path()
+        val power = 2.0 / exponent.toDouble()
+        val steps = 24
+        val quarter = PI / 2.0
+
+        path.moveTo(r, 0f)
+        path.lineTo(w - r, 0f)
+        for (i in 1..steps) {
+            val t = quarter * i / steps
+            val x = sin(t).pow(power).toFloat()
+            val y = cos(t).pow(power).toFloat()
+            path.lineTo((w - r) + r * x, r - r * y)
+        }
+        path.lineTo(w, h - r)
+        for (i in 1..steps) {
+            val t = quarter * i / steps
+            val x = cos(t).pow(power).toFloat()
+            val y = sin(t).pow(power).toFloat()
+            path.lineTo((w - r) + r * x, (h - r) + r * y)
+        }
+        path.lineTo(r, h)
+        for (i in 1..steps) {
+            val t = quarter * i / steps
+            val x = sin(t).pow(power).toFloat()
+            val y = cos(t).pow(power).toFloat()
+            path.lineTo(r - r * x, (h - r) + r * y)
+        }
+        path.lineTo(0f, r)
+        for (i in 1..steps) {
+            val t = quarter * i / steps
+            val x = cos(t).pow(power).toFloat()
+            val y = sin(t).pow(power).toFloat()
+            path.lineTo(r - r * x, r - r * y)
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
+}
 
 @Composable
 fun IosLargeTitle(
     title: String,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
-    trailing: (@Composable RowScope.() -> Unit)? = null
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                title,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+                text = title,
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    subtitle,
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -86,75 +183,72 @@ fun IosLargeTitle(
 fun IosSectionHeader(
     text: String,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            text = text.uppercase(Locale.ROOT),
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
         if (trailing != null) trailing()
     }
 }
 
-/** White (or dark elevated) card with a soft hairline — iOS inset grouped list. */
+/** Inset grouped settings card: flat `surfaceVariant`, 14dp rounded corners. */
 @Composable
 fun GroupedCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(22.dp),
-    content: @Composable ColumnScope.() -> Unit
+    shape: Shape = GroupShape,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 1.dp,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-    ) {
-        Column(content = content)
-    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        content = content,
+    )
 }
 
+/**
+ * Plain monochrome glyph. BitChord settings never use coloured icon tiles, so
+ * this keeps the caller's layout footprint but draws the icon onBackground.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun IosIconBadge(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
     badgeSize: Dp = 30.dp,
-    iconSize: Dp = 17.dp
+    iconSize: Dp = 17.dp,
+    contentDescription: String? = null,
 ) {
-    Surface(
-        modifier = modifier.size(badgeSize),
-        shape = RoundedCornerShape(badgeSize * 0.28f),
-        color = tint.copy(alpha = 0.16f),
-        contentColor = tint
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(iconSize),
-                tint = tint
-            )
-        }
+    Box(modifier = modifier.size(badgeSize), contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(iconSize),
+            tint = MaterialTheme.colorScheme.onBackground,
+        )
     }
 }
 
 @Composable
-fun IosDivider(startIndent: Dp = 16.dp) {
+fun IosDivider(startIndent: Dp = TextInset) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndent),
         thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+        color = MaterialTheme.colorScheme.outline,
     )
 }
 
@@ -164,29 +258,123 @@ fun IosPill(
     container: Color,
     content: Color,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
 ) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(50), color = container) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Box(
+        modifier = modifier
+            .clip(SquirclePillShape())
+            .background(container)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, Modifier.size(13.dp), tint = content)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = content,
+                )
                 Spacer(Modifier.width(4.dp))
             }
             Text(
-                text,
+                text = text,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
                 color = content,
-                maxLines = 1
+                maxLines = 1,
             )
         }
     }
 }
 
-/** iOS Settings-style toggle row: colored badge, title/subtitle and a Material switch. */
+/**
+ * BitChord's iOS switch: a wide capsule track that is iOS green when on, and a
+ * white thumb that stretches toward where it is travelling while pressed.
+ * Takes the same slot as a Material switch without dragging Material purple
+ * into the black-and-white UI.
+ */
+@Composable
+fun IosSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val position by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
+        label = "iosSwitchThumb",
+    )
+    val stretch by animateFloatAsState(
+        targetValue = if (pressed) 1.16f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+        label = "iosSwitchStretch",
+    )
+    val track by animateColorAsState(
+        targetValue = when {
+            checked && dark -> Color(0xFF30D158)
+            checked -> Color(0xFF34C759)
+            else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.24f)
+        },
+        label = "iosSwitchTrack",
+    )
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val density = LocalDensity.current
+    val travelPx = with(density) { (TrackWidth - ThumbWidth - ThumbPadding - ThumbPadding).roundToPx() }
+    val paddingPx = with(density) { ThumbPadding.roundToPx() }
+
+    val callback = onCheckedChange
+    Box(
+        modifier = modifier
+            .size(width = TrackWidth, height = TrackHeight)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .then(
+                if (callback != null) {
+                    Modifier.toggleable(
+                        value = checked,
+                        enabled = enabled,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Switch,
+                        onValueChange = { callback(it) },
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = TrackWidth, height = TrackHeight)
+                .clip(CircleShape)
+                .background(track),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset {
+                        val x = paddingPx + (travelPx * position).roundToInt()
+                        IntOffset(if (ltr) x else -x, 0)
+                    }
+                    .size(width = ThumbWidth, height = ThumbHeight)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(
+                            pivotFractionX = if (checked == ltr) 1f else 0f,
+                            pivotFractionY = 0.5f,
+                        )
+                        scaleX = stretch
+                    }
+                    .shadow(2.dp, CircleShape)
+                    .background(Color.White, CircleShape),
+            )
+        }
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun IosToggleRow(
     title: String,
@@ -196,48 +384,51 @@ fun IosToggleRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     iconTint: Color = MaterialTheme.colorScheme.primary,
-    enabled: Boolean = true
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 52.dp)
+            .padding(horizontal = RowInset, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            IosIconBadge(icon = icon, tint = if (enabled) iconTint else iconTint.copy(alpha = 0.5f))
-            Spacer(Modifier.width(12.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(IconSize),
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.45f),
+            )
+            Spacer(Modifier.width(IconGap))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                title,
+                text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.45f),
             )
             if (subtitle.isNotBlank()) {
-                Spacer(Modifier.height(1.dp))
                 Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.6f)
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
-        Switch(
+        IosSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled
+            onCheckedChange = if (enabled) onCheckedChange else null,
+            enabled = enabled,
         )
     }
 }
 
 enum class IosButtonStyle { Primary, Tonal, Outline, Destructive }
 
-/** Rounded iOS-like action button rendered with Material 3 button components. */
+/** Squircle pill button using BitChord's black / white primary inversion. */
 @Composable
 fun IosButton(
     text: String,
@@ -246,10 +437,10 @@ fun IosButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     style: IosButtonStyle = IosButtonStyle.Primary,
-    height: Dp = 52.dp
+    height: Dp = 50.dp,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val padding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+    val shape = remember { SquirclePillShape() }
+    val padding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
 
     when (style) {
         IosButtonStyle.Primary -> Button(
@@ -257,7 +448,7 @@ fun IosButton(
             enabled = enabled,
             modifier = modifier.height(height),
             shape = shape,
-            contentPadding = padding
+            contentPadding = padding,
         ) {
             IosButtonContent(text = text, icon = icon)
         }
@@ -269,9 +460,9 @@ fun IosButton(
             shape = shape,
             contentPadding = padding,
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+                containerColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ),
         ) {
             IosButtonContent(text = text, icon = icon)
         }
@@ -282,7 +473,7 @@ fun IosButton(
             modifier = modifier.height(height),
             shape = shape,
             contentPadding = padding,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             IosButtonContent(text = text, icon = icon)
         }
@@ -294,9 +485,9 @@ fun IosButton(
             shape = shape,
             contentPadding = padding,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer
-            )
+                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                contentColor = MaterialTheme.colorScheme.error,
+            ),
         ) {
             IosButtonContent(text = text, icon = icon)
         }
@@ -310,77 +501,247 @@ private fun IosButtonContent(text: String, icon: ImageVector?) {
         Spacer(Modifier.width(8.dp))
     }
     Text(
-        text,
+        text = text,
         style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Apple's segmented control as BitChord draws it: a squircle grey track with a
+ * sliding squircle pill for the selected segment (white on light, lifted grey
+ * on dark).
+ */
+@Composable
+fun PillSegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (options.isEmpty()) return
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val trackColor = Color(0xFF767680).copy(alpha = if (light) 0.12f else 0.24f)
+    val pillColor = if (light) Color.White else Color(0xFF636366)
+    val labelColor = if (light) Color.Black else Color.White
+    val selected = selectedIndex.coerceIn(0, options.lastIndex)
+    val inset = 4.dp
+    val segmentHeight = 34.dp
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(SquirclePillShape())
+            .background(trackColor),
+    ) {
+        val segmentWidth = ((maxWidth - inset - inset) / options.size.toFloat()).coerceAtLeast(0.dp)
+        val pillOffset by animateDpAsState(
+            targetValue = inset + segmentWidth * selected.toFloat(),
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
+            label = "segmentOffset",
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = pillOffset, y = inset)
+                .width(segmentWidth)
+                .height(segmentHeight)
+                .clip(SquirclePillShape())
+                .background(pillColor),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(inset),
+        ) {
+            options.forEachIndexed { index, label ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(segmentHeight)
+                        .clip(SquirclePillShape())
+                        .clickable(enabled = enabled) {
+                            if (index != selected) onSelect(index)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = labelColor,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun IosSegmentedControl(
     options: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, label ->
-            SegmentedButton(
-                selected = selectedIndex == index,
-                onClick = { onSelected(index) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = MaterialTheme.colorScheme.primary,
-                    activeContentColor = MaterialTheme.colorScheme.onPrimary,
-                    activeBorderColor = Color.Transparent,
-                    inactiveContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    inactiveBorderColor = Color.Transparent
-                ),
-                label = { Text(label, maxLines = 1) }
-            )
-        }
-    }
+    PillSegmentedControl(
+        options = options,
+        selectedIndex = selectedIndex,
+        onSelect = onSelected,
+        modifier = modifier,
+    )
 }
 
-/** Pill-shaped tab selector used instead of a Material tab strip on Settings. */
+/** One segment of BitChord's scrollable pill tab strip (used on Settings). */
 @Composable
 fun IosTabPill(
     title: String,
     icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    val container = if (selected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.surface
-    val content = if (selected) MaterialTheme.colorScheme.onPrimary
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val selectedPill = if (light) Color.White else Color(0xFF636366)
+    val content = if (selected) {
+        if (light) Color.Black else Color.White
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(SquirclePillShape())
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(50),
-        color = container,
+        shape = SquirclePillShape(),
+        color = if (selected) selectedPill else Color.Transparent,
         contentColor = content,
-        shadowElevation = if (selected) 0.dp else 0.5.dp,
-        border = if (selected) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp), tint = content)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
             Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = content,
+                maxLines = 1,
             )
         }
     }
 }
+
+data class PillNavItem(
+    val route: String,
+    val title: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+)
+
+/**
+ * Floating frosted pill bottom navigation, the transport/tab shape BitChord
+ * uses for its root navigation. Built with a translucent tint, a hairline and
+ * a soft shadow so it reads as a floating glass capsule over content without
+ * importing the reference app's blur/render-effect dependencies.
+ */
+@Composable
+fun FloatingPillBottomBar(
+    items: List<PillNavItem>,
+    currentRoute: String?,
+    onSelect: (PillNavItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shape = remember { SquirclePillShape() }
+    val container = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.86f)
+    val border = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+    val selectedPill = if (dark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.06f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(16.dp, shape, clip = false)
+                .clip(shape)
+                .background(container)
+                .border(0.5.dp, border, shape)
+                .padding(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { item ->
+                val selected = item.route == currentRoute
+                val content = if (selected) {
+                    MaterialTheme.colorScheme.onBackground
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .background(if (selected) selectedPill else Color.Transparent)
+                        .clickable { onSelect(item) }
+                        .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = item.title,
+                        modifier = Modifier.size(22.dp),
+                        tint = content,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = content,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Text-field colours for BitChord's grouped settings cards. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun bitChordTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    disabledContainerColor = MaterialTheme.colorScheme.surface,
+    cursorColor = MaterialTheme.colorScheme.primary,
+    focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    disabledBorderColor = MaterialTheme.colorScheme.outline,
+    focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+// Kept private because IosSwitch's touch footprint is the row's 48dp slot.
+private val TrackWidth = 64.dp
+private val TrackHeight = 28.dp
+private val ThumbWidth = 40.dp
+private val ThumbHeight = 24.dp
+private val ThumbPadding = 2.dp
