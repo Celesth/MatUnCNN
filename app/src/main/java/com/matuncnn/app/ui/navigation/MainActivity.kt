@@ -14,6 +14,8 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -257,7 +259,7 @@ fun MatUnCnnNavHost(
                 shape = RoundedCornerShape(24.dp),
                 icon = {
                     IosIconBadge(
-                        icon = androidx.compose.material.icons.Icons.Filled.Image,
+                        icon = Icons.Filled.Image,
                         tint = IosPalette.blue,
                         badgeSize = 44.dp,
                         iconSize = 22.dp
