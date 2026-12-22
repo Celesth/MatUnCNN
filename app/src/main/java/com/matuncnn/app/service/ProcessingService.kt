@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import com.matuncnn.app.R
 import com.matuncnn.app.processor.ImageProcessor
 import com.matuncnn.app.ui.navigation.MainActivity
+import com.matuncnn.app.util.PreservedImage
 import com.matuncnn.app.util.ProgressLogHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +31,8 @@ data class RunTask(
     val outputPath: String? = null,
     val cacheKey: String? = null,
     val scaleText: String = "",
-    val extraSetup: String = ""
+    val extraSetup: String = "",
+    val preservation: PreservedImage? = null
 )
 
 interface TaskCallback {
@@ -148,10 +150,17 @@ class ProcessingService : Service() {
                         }
                     }
                 )
-                callback.onTaskCompleted(task, taskOk)
+                try {
+                    callback.onTaskCompleted(task, taskOk)
+                } finally {
+                    task.preservation?.deleteTemporaryFiles()
+                }
                 if (!taskOk) allSuccess = false
                 if (cancelled) break
             }
+
+            // Remove masks for tasks that were skipped after cancellation.
+            for (task in tasks) task.preservation?.deleteTemporaryFiles()
 
             forceUpdateNotification(
                 if (allSuccess) getString(R.string.done)

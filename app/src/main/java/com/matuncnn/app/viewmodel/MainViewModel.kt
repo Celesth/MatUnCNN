@@ -26,10 +26,13 @@ import com.matuncnn.app.service.RunTask
 import com.matuncnn.app.service.TaskCallback
 import com.matuncnn.app.util.AssetsCopyer
 import com.matuncnn.app.util.AssetsDownloader
+import com.matuncnn.app.util.CompressionResult
 import com.matuncnn.app.util.DebugLog
 import com.matuncnn.app.util.DownloadProgress
 import com.matuncnn.app.util.ImageCompressor
+import com.matuncnn.app.util.ImagePreserver
 import com.matuncnn.app.util.ModelPacks
+import com.matuncnn.app.util.PreservationReport
 import com.matuncnn.app.util.PreprocessToPng
 import com.matuncnn.app.util.ProgressLogHelper
 import com.matuncnn.app.util.UpscaleCache
@@ -80,7 +83,10 @@ data class MainUiState(
     val modelDownloaderInitial: Boolean = false,
     val isDownloadingModels: Boolean = false,
     val selectedModelPacks: Set<String> = emptySet(),
-    val installedModelPacks: Set<String> = emptySet()
+    val installedModelPacks: Set<String> = emptySet(),
+    val installedModelSizes: Map<String, Long> = emptyMap(),
+    val modelStorageBytes: Long = 0L,
+    val preservationReport: PreservationReport? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -105,6 +111,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private data class PreparedRun(val tasks: List<RunTask>)
 
+    private data class InstalledSnapshot(
+        val ids: Set<String>,
+        val sizes: Map<String, Long>,
+        val totalBytes: Long
+    )
+
+    private fun readInstalledSnapshot(workDir: String): InstalledSnapshot {
+        val ids = ModelPacks.installedIds(workDir)
+        val sizes = ids.mapNotNull { id ->
+            ModelPacks.byId(id)?.let { pack -> id to ModelPacks.packSizeBytes(workDir, pack) }
+        }.toMap()
+        val coreBytes = ModelPacks.coreSizeBytes(workDir)
+        return InstalledSnapshot(
+            ids = ids,
+            sizes = sizes,
+            totalBytes = coreBytes + sizes.values.sum()
+        )
+    }
+
     private val serviceConnection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val svc = (service as? ProcessingService.LocalBinder)?.getService() ?: return
@@ -116,6 +141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     svc.runTasks(pending.tasks, _uiState.value.settings.notify, createTaskCallback())
                 } else {
                     // Cancelled or no longer processing before the service connected.
+                    pending.tasks.forEach { it.preservation?.deleteTemporaryFiles() }
                     svc.cancelTask()
                     val ctx = getApplication<Application>()
                     mainHandler.post {
@@ -148,19 +174,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         DebugLog.log("Init", "Work dir: ${app.workDir}")
 
         if (AssetsDownloader.needsDownload(app.workDir)) {
-            val installed = withContext(Dispatchers.IO) { ModelPacks.installedIds(app.workDir) }
+            val snapshot = withContext(Dispatchers.IO) { readInstalledSnapshot(app.workDir) }
             val defaults = ModelPacks.DEFAULT_SELECTION
-                .filterNot { it in installed }
+                .filterNot { it in snapshot.ids }
                 .toSet()
                 .ifEmpty { ModelPacks.DEFAULT_SELECTION }
-            DebugLog.log("Init", "Model setup required (${installed.size} packs installed)")
+            DebugLog.log("Init", "Model setup required (${snapshot.ids.size} packs installed)")
             _uiState.update {
                 it.copy(
                     downloadProgress = DownloadProgress(message = "Choose models to download"),
                     modelDownloaderInitial = true,
                     isDownloadingModels = false,
                     selectedModelPacks = defaults,
-                    installedModelPacks = installed
+                    installedModelPacks = snapshot.ids,
+                    installedModelSizes = snapshot.sizes,
+                    modelStorageBytes = snapshot.totalBytes
                 )
             }
             return
@@ -169,16 +197,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         finishInitialization()
     }
 
-    private suspend fun finishInitialization(initialInstalled: Set<String>? = null) {
+    private suspend fun finishInitialization() {
         val context = getApplication<Application>()
         val app = getApplication<MatUnCnnApp>()
 
-        val installed = withContext(Dispatchers.IO) {
+        val snapshot = withContext(Dispatchers.IO) {
             app.ensureWorkDir()
             DebugLog.log("Init", "Copying bundled assets...")
             AssetsCopyer.releaseAssets(context, "realsr", app.workDir, false)
             DebugLog.log("Init", "Assets ready")
-            initialInstalled ?: ModelPacks.installedIds(app.workDir)
+            readInstalledSnapshot(app.workDir)
         }
 
         val hasVulkan = VulkanHelper.hasVulkan(context.packageManager)
@@ -203,8 +231,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selectedIndex = resolveSelectedIndex(manager, requestedIndex)
         val defaultCommand = if (settings.defaultCommand.isNotBlank()) {
             settings.defaultCommand
-        } else {
+        } else if (selectedIndex >= 0) {
             manager.getCommandAt(selectedIndex)
+        } else {
+            ""
         }
 
         assetsReady.set(true)
@@ -222,7 +252,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 modelDownloaderInitial = false,
                 isDownloadingModels = false,
                 selectedModelPacks = emptySet(),
-                installedModelPacks = installed
+                installedModelPacks = snapshot.ids,
+                installedModelSizes = snapshot.sizes,
+                modelStorageBytes = snapshot.totalBytes
             )
         }
     }
@@ -252,7 +284,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun resolveSelectedIndex(manager: CommandListManager, requested: Int): Int {
         val items = manager.getCommandItems(false)
         if (items.getOrNull(requested)?.available == true) return requested
-        return items.indexOfFirst { it.available }.takeIf { it >= 0 } ?: requested
+        return items.indexOfFirst { it.available }
     }
 
     fun handleSendIntent(intent: Intent?) {
@@ -292,7 +324,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     outputImageExists = false,
                     logText = "",
                     statusMessage = "",
-                    compressionSummary = ""
+                    compressionSummary = "",
+                    preservationReport = null
                 )
             }
         }
@@ -318,7 +351,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     outputImageExists = false,
                     logText = "",
                     statusMessage = "",
-                    compressionSummary = ""
+                    compressionSummary = "",
+                    preservationReport = null
                 )
             }
         }
@@ -326,6 +360,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectCommand(index: Int) {
         val manager = _uiState.value.commandManager ?: return
+        if (index < 0 || index >= manager.commandCount) return
         val cmd = manager.getCommandAt(index)
         _uiState.update {
             it.copy(
@@ -365,6 +400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             progressLogHelper.reset()
             userCancelled = false
+            withContext(Dispatchers.IO) { ImagePreserver.cleanupStaleAlphaFiles(app.workDir) }
             _uiState.update {
                 it.copy(
                     isProcessing = true,
@@ -377,7 +413,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     etaSeconds = 0L,
                     batchIndex = 0,
                     batchTotal = 0,
-                    compressionSummary = ""
+                    compressionSummary = "",
+                    preservationReport = null
                 )
             }
 
@@ -389,21 +426,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             for ((i, job) in jobs.withIndex()) {
                 val tempInput = File(app.workDir, "input_$i.png")
                 val copied = copyInputTo(job, context, tempInput)
-                if (!copied || !ensurePng(tempInput)) {
+                if (!copied) {
                     DebugLog.log("Input", "Skipping unreadable input: ${job.baseName}")
                     _uiState.update { it.copy(statusMessage = "Skipped unreadable input: ${job.baseName}") }
                     continue
                 }
 
-                val outputPath = buildOutputPath(settings, job.baseName, outIndex++)
                 val scaleText = parseScale(template)
-                val cpuForced = (settings.useCPU || !state.hasVulkan) && isNcnnCommand(template)
-                val finalCmd = buildFinalCommand(template, tempInput.absolutePath, outputPath, settings, cpuForced)
-
-                if (settings.showFinalCommand) {
-                    DebugLog.log("Cmd", finalCmd)
-                    progressLogHelper.appendLine("> $finalCmd")
-                }
 
                 val compressionKey = if (settings.compressOutput) {
                     "compress-${settings.compressionFormat}-${settings.compressionQuality}-${settings.compressionMaxDimension}"
@@ -424,7 +453,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             outputImageExists = true,
                             scaleText = scaleText,
                             batchIndex = i + 1,
-                            compressionSummary = ""
+                            compressionSummary = "",
+                            preservationReport = null
                         )
                     }
                     if (settings.autoSave) {
@@ -433,7 +463,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     continue
                 }
 
-                tasks.add(RunTask(i, finalCmd, app.workDir, outputPath, cacheKey, scaleText))
+                val alphaFile = File(app.workDir, "alpha_${i}_${System.nanoTime()}.raw")
+                val preservation = withContext(Dispatchers.IO) {
+                    ImagePreserver.capture(tempInput, alphaFile)
+                }
+                if (!ensurePng(tempInput)) {
+                    preservation.deleteTemporaryFiles()
+                    DebugLog.log("Input", "Skipping unreadable input: ${job.baseName}")
+                    _uiState.update { it.copy(statusMessage = "Skipped unreadable input: ${job.baseName}") }
+                    continue
+                }
+
+                val outputPath = buildOutputPath(settings, job.baseName, outIndex++)
+                val cpuForced = (settings.useCPU || !state.hasVulkan) && isNcnnCommand(template)
+                val finalCmd = buildFinalCommand(template, tempInput.absolutePath, outputPath, settings, cpuForced)
+
+                if (settings.showFinalCommand) {
+                    DebugLog.log("Cmd", finalCmd)
+                    progressLogHelper.appendLine("> $finalCmd")
+                }
+
+                tasks.add(
+                    RunTask(
+                        id = i,
+                        command = finalCmd,
+                        workingDir = app.workDir,
+                        outputPath = outputPath,
+                        cacheKey = cacheKey,
+                        scaleText = scaleText,
+                        preservation = preservation
+                    )
+                )
             }
 
             if (tasks.isEmpty()) {
@@ -578,7 +638,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     commandManager = manager,
                     selectedCommandIndex = resolvedIndex,
                     commandText = if (resolvedIndex != requestedIndex) {
-                        manager.getCommandAt(resolvedIndex)
+                        if (resolvedIndex >= 0) manager.getCommandAt(resolvedIndex) else ""
                     } else {
                         it.commandText
                     }
@@ -591,17 +651,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val path = state.outputFilePath ?: return
         if (state.isProcessing) return
+        val previousReport = state.preservationReport
         viewModelScope.launch {
             _uiState.update { it.copy(statusMessage = "Compressing...") }
             val settings = state.settings
-            val result = withContext(Dispatchers.IO) {
-                ImageCompressor.compress(
-                    input = File(path),
-                    format = settings.compressionFormat,
-                    quality = settings.compressionQuality,
-                    maxDimension = settings.compressionMaxDimension
-                )
+            val compression: Pair<CompressionResult?, PreservationReport?> = withContext(Dispatchers.IO) {
+                val app = getApplication<MatUnCnnApp>()
+                val inputFile = File(path)
+                app.ensureWorkDir()
+                val alphaFile = File(app.workDir, "alpha_manual_${System.nanoTime()}.raw")
+                val preserved = ImagePreserver.capture(inputFile, alphaFile)
+                try {
+                    val compressed = ImageCompressor.compress(
+                        input = inputFile,
+                        format = settings.compressionFormat,
+                        quality = settings.compressionQuality,
+                        maxDimension = settings.compressionMaxDimension
+                    ) ?: return@withContext Pair<CompressionResult?, PreservationReport?>(null, previousReport)
+                    val applied = ImagePreserver.apply(preserved, compressed.file)
+                    val report = applied.copy(
+                        sourceHadMetadata = applied.sourceHadMetadata ||
+                            previousReport?.sourceHadMetadata == true,
+                        sourceHadAlpha = applied.sourceHadAlpha ||
+                            previousReport?.sourceHadAlpha == true
+                    )
+                    Pair<CompressionResult?, PreservationReport?>(compressed, report)
+                } finally {
+                    preserved.deleteTemporaryFiles()
+                }
             }
+            val result = compression.first
             if (result != null) {
                 val summary = result.summary()
                 DebugLog.log("Compress", "Manual compress: ${result.file.name} $summary")
@@ -610,7 +689,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         outputFilePath = result.file.absolutePath,
                         outputImageExists = true,
                         compressionSummary = summary,
-                        statusMessage = "Compressed: $summary"
+                        statusMessage = "Compressed: $summary",
+                        preservationReport = compression.second
                     )
                 }
             } else {
@@ -674,13 +754,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = AssetsDownloader.downloadPacks(app.workDir, selected) { progress ->
                 _uiState.update { it.copy(downloadProgress = progress) }
             }
-            val installed = withContext(Dispatchers.IO) { ModelPacks.installedIds(app.workDir) }
+            val snapshot = withContext(Dispatchers.IO) { readInstalledSnapshot(app.workDir) }
 
             if (result.isSuccess) {
                 if (initial) {
-                    finishInitialization(installed)
+                    finishInitialization()
                 } else {
-                    applyDownloadedModels(installed)
+                    applyDownloadedModels(snapshot)
                 }
             } else {
                 val error = result.exceptionOrNull()?.message ?: "Download failed"
@@ -688,7 +768,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isDownloadingModels = false,
-                        installedModelPacks = installed,
+                        installedModelPacks = snapshot.ids,
+                        installedModelSizes = snapshot.sizes,
+                        modelStorageBytes = snapshot.totalBytes,
                         downloadProgress = DownloadProgress(
                             message = "Download failed",
                             error = error
@@ -699,7 +781,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun applyDownloadedModels(installed: Set<String>) {
+    private suspend fun applyDownloadedModels(snapshot: InstalledSnapshot) {
         val state = _uiState.value
         val context = getApplication<Application>()
         val app = getApplication<MatUnCnnApp>()
@@ -714,11 +796,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 commandManager = manager,
                 selectedCommandIndex = resolvedIndex,
                 commandText = if (resolvedIndex != requestedIndex) {
-                    manager.getCommandAt(resolvedIndex)
+                    if (resolvedIndex >= 0) manager.getCommandAt(resolvedIndex) else ""
                 } else {
                     it.commandText
                 },
-                installedModelPacks = installed,
+                installedModelPacks = snapshot.ids,
+                installedModelSizes = snapshot.sizes,
+                modelStorageBytes = snapshot.totalBytes,
                 selectedModelPacks = emptySet(),
                 isDownloadingModels = false,
                 downloadProgress = null,
@@ -755,9 +839,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val app = getApplication<MatUnCnnApp>()
         viewModelScope.launch {
-            val installed = withContext(Dispatchers.IO) {
+            val snapshot = withContext(Dispatchers.IO) {
                 app.ensureWorkDir()
-                ModelPacks.installedIds(app.workDir)
+                readInstalledSnapshot(app.workDir)
             }
             _uiState.update {
                 it.copy(
@@ -765,7 +849,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     modelDownloaderInitial = false,
                     isDownloadingModels = false,
                     selectedModelPacks = emptySet(),
-                    installedModelPacks = installed
+                    installedModelPacks = snapshot.ids,
+                    installedModelSizes = snapshot.sizes,
+                    modelStorageBytes = snapshot.totalBytes
+                )
+            }
+        }
+    }
+
+    /**
+     * Removes an installed model pack from app storage and rebuilds the model
+     * list so unavailable presets disappear immediately. The shared runtime
+     * and other installed packs are kept.
+     */
+    fun uninstallModelPack(id: String) {
+        val state = _uiState.value
+        val pack = ModelPacks.byId(id) ?: return
+        if (state.isProcessing || state.isDownloadingModels) return
+        if (id !in state.installedModelPacks) return
+
+        viewModelScope.launch {
+            val app = getApplication<MatUnCnnApp>()
+            val context = getApplication<Application>()
+            val outcome = withContext(Dispatchers.IO) {
+                val before = ModelPacks.packSizeBytes(app.workDir, pack)
+                val removed = ModelPacks.uninstall(app.workDir, pack)
+                if (removed) {
+                    DebugLog.log("Models", "Uninstalled ${pack.name} (${ModelPacks.formatSize(before)} freed)")
+                } else {
+                    DebugLog.log("Models", "Some files could not be removed for ${pack.name}")
+                }
+                removed to readInstalledSnapshot(app.workDir)
+            }
+            val removed = outcome.first
+            val snapshot = outcome.second
+            val baseState = _uiState.value
+            val selected = baseState.selectedModelPacks - id
+
+            if (!assetsReady.get()) {
+                _uiState.update {
+                    it.copy(
+                        installedModelPacks = snapshot.ids,
+                        installedModelSizes = snapshot.sizes,
+                        modelStorageBytes = snapshot.totalBytes,
+                        selectedModelPacks = selected
+                    )
+                }
+                return@launch
+            }
+
+            val manager = withContext(Dispatchers.Default) {
+                createCommandManager(baseState.settings, context, app.workDir)
+            }
+            val requested = baseState.selectedCommandIndex
+                .takeIf { it >= 0 }
+                ?: baseState.settings.selectCommand
+            val resolvedIndex = resolveSelectedIndex(manager, requested)
+            val message = if (removed) {
+                "${pack.name} removed"
+            } else {
+                "Could not remove all files of ${pack.name}"
+            }
+            _uiState.update {
+                it.copy(
+                    commandManager = manager,
+                    selectedCommandIndex = resolvedIndex,
+                    commandText = if (resolvedIndex >= 0) manager.getCommandAt(resolvedIndex) else "",
+                    installedModelPacks = snapshot.ids,
+                    installedModelSizes = snapshot.sizes,
+                    modelStorageBytes = snapshot.totalBytes,
+                    selectedModelPacks = selected,
+                    statusMessage = message
                 )
             }
         }
@@ -906,47 +1060,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         override suspend fun onTaskCompleted(task: RunTask, success: Boolean) {
             val outputPath = task.outputPath
-            if (success && outputPath != null) {
-                val outFile = File(outputPath)
-                if (outFile.exists() && outFile.length() > 0) {
-                    val settings = _uiState.value.settings
-                    var finalPath = outputPath
-                    var summary = ""
-                    if (settings.compressOutput) {
-                        val result = withContext(Dispatchers.IO) {
-                            ImageCompressor.compress(
-                                input = outFile,
-                                format = settings.compressionFormat,
-                                quality = settings.compressionQuality,
-                                maxDimension = settings.compressionMaxDimension
+            try {
+                if (success && outputPath != null) {
+                    val outFile = File(outputPath)
+                    if (outFile.exists() && outFile.length() > 0) {
+                        val settings = _uiState.value.settings
+                        val preserved = task.preservation
+                        var finalPath = outputPath
+                        var summary = ""
+                        var report: PreservationReport? = null
+
+                        if (preserved != null) {
+                            report = withContext(Dispatchers.IO) {
+                                ImagePreserver.apply(preserved, outFile)
+                            }
+                        }
+
+                        if (settings.compressOutput) {
+                            val result = withContext(Dispatchers.IO) {
+                                ImageCompressor.compress(
+                                    input = outFile,
+                                    format = settings.compressionFormat,
+                                    quality = settings.compressionQuality,
+                                    maxDimension = settings.compressionMaxDimension
+                                )
+                            }
+                            if (result != null) {
+                                finalPath = result.file.absolutePath
+                                summary = result.summary()
+                                DebugLog.log("Compress", "Auto-compressed ${outFile.name} -> ${result.file.name}: $summary")
+                                if (preserved != null) {
+                                    val compressedFile = result.file
+                                    report = withContext(Dispatchers.IO) {
+                                        ImagePreserver.apply(preserved, compressedFile)
+                                    }
+                                }
+                            } else {
+                                DebugLog.log("Compress", "Auto-compression failed for ${outFile.name}; keeping original")
+                            }
+                        }
+
+                        task.cacheKey?.let { UpscaleCache.put(it, finalPath) }
+                        _uiState.update {
+                            it.copy(
+                                outputFilePath = finalPath,
+                                outputImageExists = true,
+                                scaleText = task.scaleText,
+                                compressionSummary = summary,
+                                batchIndex = task.id + 1,
+                                preservationReport = report
                             )
                         }
-                        if (result != null) {
-                            finalPath = result.file.absolutePath
-                            summary = result.summary()
-                            DebugLog.log("Compress", "Auto-compressed ${outFile.name} -> ${result.file.name}: $summary")
-                        } else {
-                            DebugLog.log("Compress", "Auto-compression failed for ${outFile.name}; keeping original")
+                        if (_uiState.value.settings.autoSave) {
+                            withContext(Dispatchers.IO) { saveFileToGallery(File(finalPath)) }
                         }
-                    }
-                    task.cacheKey?.let { UpscaleCache.put(it, finalPath) }
-                    _uiState.update {
-                        it.copy(
-                            outputFilePath = finalPath,
-                            outputImageExists = true,
-                            scaleText = task.scaleText,
-                            compressionSummary = summary,
-                            batchIndex = task.id + 1
-                        )
-                    }
-                    if (_uiState.value.settings.autoSave) {
-                        withContext(Dispatchers.IO) { saveFileToGallery(File(finalPath)) }
+                    } else {
+                        DebugLog.log("Output", "File missing or empty: $outputPath")
                     }
                 } else {
-                    DebugLog.log("Output", "File missing or empty: $outputPath")
+                    _uiState.update { it.copy(batchIndex = task.id + 1) }
                 }
-            } else {
-                _uiState.update { it.copy(batchIndex = task.id + 1) }
+            } finally {
+                task.preservation?.deleteTemporaryFiles()
             }
         }
 
@@ -977,9 +1152,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     override fun onError(error: String) { callback.onError(error) }
                 }
             )
-            callback.onTaskCompleted(task, taskOk)
+            try {
+                callback.onTaskCompleted(task, taskOk)
+            } finally {
+                task.preservation?.deleteTemporaryFiles()
+            }
             if (!taskOk) allOk = false
         }
+        for (task in tasks) task.preservation?.deleteTemporaryFiles()
         callback.onAllCompleted(allOk)
     }
 
@@ -1041,6 +1221,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        pendingStart?.tasks?.forEach { it.preservation?.deleteTemporaryFiles() }
+        pendingStart = null
         imageProcessor.shutdown()
         try {
             getApplication<Application>().unbindService(serviceConnection)

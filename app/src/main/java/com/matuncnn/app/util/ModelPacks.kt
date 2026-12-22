@@ -1,6 +1,8 @@
 package com.matuncnn.app.util
 
 import java.io.File
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * A selectable model pack stored in the remote asset archive.
@@ -190,6 +192,87 @@ object ModelPacks {
 
     fun installedIds(workDir: String): Set<String> {
         return ALL.filter { isPackInstalled(workDir, it) }.map { it.id }.toSet()
+    }
+
+    /** Disk space occupied by an installed pack, including downloaded sidecar files. */
+    fun packSizeBytes(workDir: String, pack: ModelPack): Long {
+        val root = File(workDir)
+        if (!root.isDirectory) return 0L
+        var total = 0L
+        for (fileName in pack.files) {
+            val file = File(root, fileName)
+            if (file.exists() && file.isFile) total += file.length()
+        }
+        for (dirName in pack.directories) {
+            val dir = File(root, dirName)
+            if (dir.exists() && dir.isDirectory) {
+                total += dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            }
+        }
+        return total
+    }
+
+    /** Disk space occupied by the shared runtime files. */
+    fun coreSizeBytes(workDir: String): Long {
+        val root = File(workDir)
+        if (!root.isDirectory) return 0L
+        return CORE_FILES.sumOf { name ->
+            val file = File(root, name)
+            if (file.exists() && file.isFile) file.length() else 0L
+        }
+    }
+
+    /**
+     * Deletes the files belonging to [pack]. Core runtime files are left in
+     * place so remaining packs keep working. Returns true when every existing
+     * pack file could be removed.
+     */
+    fun uninstall(workDir: String, pack: ModelPack): Boolean {
+        val root = try {
+            File(workDir).canonicalFile
+        } catch (_: Exception) {
+            return false
+        }
+        if (!root.isDirectory) return false
+
+        var success = true
+        for (fileName in pack.files) {
+            val target = File(root, fileName)
+            if (!isInside(root, target)) {
+                success = false
+                continue
+            }
+            if (target.exists() && !target.delete()) success = false
+        }
+        for (dirName in pack.directories) {
+            val target = File(root, dirName)
+            if (!isInside(root, target)) {
+                success = false
+                continue
+            }
+            if (target.exists() && !target.deleteRecursively()) success = false
+        }
+        return success
+    }
+
+    fun formatSize(bytes: Long): String {
+        if (bytes <= 0L) return "0 MB"
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 100.0) {
+            "${mb.roundToInt()} MB"
+        } else {
+            String.format(Locale.US, "%.1f MB", mb)
+        }
+    }
+
+    private fun isInside(root: File, target: File): Boolean {
+        return try {
+            val canonical = target.canonicalFile
+            val rootPath = root.path.trimEnd(File.separatorChar) + File.separator
+            canonical.path.startsWith(rootPath)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun hasModelWeights(fileName: String): Boolean {

@@ -20,7 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,9 +30,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -41,6 +46,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.matuncnn.app.BuildConfig
+import com.matuncnn.app.ui.components.IosIconBadge
+import com.matuncnn.app.ui.theme.IosPalette
 import com.matuncnn.app.ui.screens.DownloadScreen
 import com.matuncnn.app.ui.screens.HomeScreen
 import com.matuncnn.app.ui.screens.SettingsScreen
@@ -158,6 +165,7 @@ fun MatUnCnnNavHost(
     onLaunchBatchPicker: () -> Unit
 ) {
     val navController = rememberNavController()
+    var showWelcome by rememberSaveable { mutableStateOf(true) }
 
     val mainState by mainViewModel.uiState.collectAsState()
     if (mainState.downloadProgress != null) {
@@ -167,6 +175,8 @@ fun MatUnCnnNavHost(
             isDownloading = mainState.isDownloadingModels,
             selectedPackIds = mainState.selectedModelPacks,
             installedPackIds = mainState.installedModelPacks,
+            installedPackSizes = mainState.installedModelSizes,
+            storageUsedBytes = mainState.modelStorageBytes,
             canCancel = mainState.isInitialized,
             onTogglePack = { mainViewModel.toggleModelPack(it) },
             onSelectRecommended = { mainViewModel.selectRecommendedModels() },
@@ -174,7 +184,8 @@ fun MatUnCnnNavHost(
             onStartDownload = { mainViewModel.startModelDownload() },
             onRetry = { mainViewModel.retryDownload() },
             onResetError = { mainViewModel.resetModelDownloadError() },
-            onCancel = { mainViewModel.cancelModelDownload() }
+            onCancel = { mainViewModel.cancelModelDownload() },
+            onRemovePack = { mainViewModel.uninstallModelPack(it) }
         )
         return
     }
@@ -187,9 +198,13 @@ fun MatUnCnnNavHost(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                )
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp
@@ -206,8 +221,21 @@ fun MatUnCnnNavHost(
                                     contentDescription = screen.title
                                 )
                             },
-                            label = { Text(screen.title) },
+                            label = {
+                                Text(
+                                    screen.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            },
                             selected = selected,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = Color.Transparent,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
                             onClick = {
                                 navController.navigate(screen.route) {
                                     popUpTo(navController.graph.findStartDestination().id) {
@@ -223,16 +251,26 @@ fun MatUnCnnNavHost(
             }
         }
     ) { innerPadding ->
-        var showBeta by remember { mutableStateOf(true) }
-        if (showBeta) {
+        if (showWelcome) {
             AlertDialog(
-                onDismissRequest = { showBeta = false },
+                onDismissRequest = { showWelcome = false },
+                shape = RoundedCornerShape(24.dp),
+                icon = {
+                    IosIconBadge(
+                        icon = androidx.compose.material.icons.Icons.Filled.Image,
+                        tint = IosPalette.blue,
+                        badgeSize = 44.dp,
+                        iconSize = 22.dp
+                    )
+                },
                 title = { Text("Welcome to MatUnCNN") },
                 text = {
-                    Text("Version ${BuildConfig.VERSION_NAME}\n\nUpscale images using on-device AI models with ncnn and Vulkan acceleration.")
+                    Text(
+                        "Version ${BuildConfig.VERSION_NAME}\n\nUpscale images using on-device AI models with ncnn and Vulkan acceleration."
+                    )
                 },
                 confirmButton = {
-                    TextButton(onClick = { showBeta = false }) { Text("Get started") }
+                    TextButton(onClick = { showWelcome = false }) { Text("Get started") }
                 }
             )
         }

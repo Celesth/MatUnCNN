@@ -2,6 +2,7 @@ package com.matuncnn.app.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,19 +17,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -38,12 +39,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.matuncnn.app.ui.components.GroupedCard
+import com.matuncnn.app.ui.components.IosButton
+import com.matuncnn.app.ui.components.IosButtonStyle
+import com.matuncnn.app.ui.components.IosDivider
+import com.matuncnn.app.ui.components.IosIconBadge
+import com.matuncnn.app.ui.components.IosLargeTitle
+import com.matuncnn.app.ui.components.IosPill
+import com.matuncnn.app.ui.components.IosSectionHeader
+import com.matuncnn.app.ui.theme.IosPalette
 import com.matuncnn.app.util.DownloadProgress
 import com.matuncnn.app.util.ModelPack
 import com.matuncnn.app.util.ModelPacks
@@ -55,6 +70,8 @@ fun DownloadScreen(
     isDownloading: Boolean,
     selectedPackIds: Set<String>,
     installedPackIds: Set<String>,
+    installedPackSizes: Map<String, Long>,
+    storageUsedBytes: Long,
     canCancel: Boolean,
     onTogglePack: (String) -> Unit,
     onSelectRecommended: () -> Unit,
@@ -62,33 +79,43 @@ fun DownloadScreen(
     onStartDownload: () -> Unit,
     onRetry: () -> Unit,
     onResetError: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onRemovePack: (String) -> Unit
 ) {
-    when {
-        isDownloading -> DownloadProgressContent(
-            progress = progress,
-            isInitial = isInitial
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        when {
+            isDownloading -> DownloadProgressContent(
+                progress = progress,
+                isInitial = isInitial
+            )
 
-        progress.error.isNotBlank() -> DownloadErrorContent(
-            error = progress.error,
-            canCancel = canCancel,
-            onRetry = onRetry,
-            onChangeSelection = onResetError,
-            onCancel = onCancel
-        )
+            progress.error.isNotBlank() -> DownloadErrorContent(
+                error = progress.error,
+                canCancel = canCancel,
+                onRetry = onRetry,
+                onChangeSelection = onResetError,
+                onCancel = onCancel
+            )
 
-        else -> ModelSelectionContent(
-            isInitial = isInitial,
-            selectedPackIds = selectedPackIds,
-            installedPackIds = installedPackIds,
-            canCancel = canCancel,
-            onTogglePack = onTogglePack,
-            onSelectRecommended = onSelectRecommended,
-            onClearSelection = onClearSelection,
-            onStartDownload = onStartDownload,
-            onCancel = onCancel
-        )
+            else -> ModelSelectionContent(
+                isInitial = isInitial,
+                selectedPackIds = selectedPackIds,
+                installedPackIds = installedPackIds,
+                installedPackSizes = installedPackSizes,
+                storageUsedBytes = storageUsedBytes,
+                canCancel = canCancel,
+                onTogglePack = onTogglePack,
+                onSelectRecommended = onSelectRecommended,
+                onClearSelection = onClearSelection,
+                onStartDownload = onStartDownload,
+                onCancel = onCancel,
+                onRemovePack = onRemovePack
+            )
+        }
     }
 }
 
@@ -99,98 +126,79 @@ private fun ModelSelectionContent(
     isInitial: Boolean,
     selectedPackIds: Set<String>,
     installedPackIds: Set<String>,
+    installedPackSizes: Map<String, Long>,
+    storageUsedBytes: Long,
     canCancel: Boolean,
     onTogglePack: (String) -> Unit,
     onSelectRecommended: () -> Unit,
     onClearSelection: () -> Unit,
     onStartDownload: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onRemovePack: (String) -> Unit
 ) {
     val selectedPacks = ModelPacks.ALL.filter {
         it.id in selectedPackIds && it.id !in installedPackIds
     }
     val estimatedMb = selectedPacks.sumOf { it.sizeMb } +
         (if (isInitial && installedPackIds.isEmpty()) ModelPacks.CORE_SIZE_MB else 0)
+    val installedBytes = installedPackIds.sumOf { installedPackSizes[it] ?: 0L }
     val allInstalled = installedPackIds.size >= ModelPacks.ALL.size
+    var pendingRemove by remember { mutableStateOf<ModelPack?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(56.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.CloudDownload,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    if (isInitial) "Choose your models" else "Model library",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (isInitial) {
-                        "Pick the model packs you want. Only the selected packs are downloaded."
-                    } else {
-                        "Download additional packs anytime. Installed packs are kept and never downloaded twice."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (installedPackIds.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            "${installedPackIds.size} installed",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            fontWeight = FontWeight.SemiBold
+            IosLargeTitle(
+                title = if (isInitial) "Choose Models" else "Model Library",
+                subtitle = if (isInitial) {
+                    "Pick the model packs to download on-device. Only your selection is fetched."
+                } else {
+                    "Download new packs or remove installed ones to free up storage."
+                },
+                trailing = {
+                    if (installedPackIds.isNotEmpty()) {
+                        IosPill(
+                            text = "${installedPackIds.size} installed",
+                            icon = Icons.Filled.Check,
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onSelectRecommended) {
-                Text("Recommended")
-            }
-            TextButton(onClick = onClearSelection) {
-                Text("Clear")
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "On-device storage",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        if (storageUsedBytes > 0L) ModelPacks.formatSize(storageUsedBytes)
+                        else "Not installed yet",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                TextButton(
+                    onClick = onSelectRecommended,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text("Recommended")
+                }
+                TextButton(
+                    onClick = onClearSelection,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text("Clear")
+                }
             }
         }
 
@@ -198,38 +206,64 @@ private fun ModelSelectionContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(ModelPacks.ALL, key = { it.id }) { pack ->
-                val installed = pack.id in installedPackIds
-                val selected = !installed && pack.id in selectedPackIds
-                ModelPackRow(
-                    pack = pack,
-                    installed = installed,
-                    selected = selected,
-                    onToggle = { onTogglePack(pack.id) }
-                )
+            item(key = "packs_header") {
+                IosSectionHeader("Model packs")
             }
+
+            item(key = "packs_card") {
+                GroupedCard {
+                    ModelPacks.ALL.forEachIndexed { index, pack ->
+                        val installed = pack.id in installedPackIds
+                        val selected = !installed && pack.id in selectedPackIds
+                        ModelPackRow(
+                            pack = pack,
+                            installed = installed,
+                            selected = selected,
+                            installedSizeBytes = installedPackSizes[pack.id] ?: 0L,
+                            onToggle = { onTogglePack(pack.id) },
+                            onRemove = { pendingRemove = pack }
+                        )
+                        if (index < ModelPacks.ALL.lastIndex) {
+                            IosDivider(startIndent = 60.dp)
+                        }
+                    }
+                }
+            }
+
             item(key = "core_note") {
                 Text(
-                    "Required runtime files (~${ModelPacks.CORE_SIZE_MB} MB) are installed automatically with your first model pack.",
+                    "Runtime files (~${ModelPacks.CORE_SIZE_MB} MB) are shared by every model and are installed automatically with your first pack.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
+            }
+
+            if (installedBytes > 0L) {
+                item(key = "installed_note") {
+                    Text(
+                        "Installed packs use ${ModelPacks.formatSize(installedBytes)}. Removing a pack keeps the shared runtime and your other models.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                }
             }
         }
 
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp
+            shadowElevation = 10.dp,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -238,45 +272,87 @@ private fun ModelSelectionContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             when {
-                                allInstalled -> "All model packs installed"
+                                allInstalled -> "All packs installed"
                                 selectedPacks.isEmpty() -> "No new packs selected"
                                 else -> "${selectedPacks.size} pack${if (selectedPacks.size == 1) "" else "s"} selected"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (!allInstalled && selectedPacks.isNotEmpty()) {
-                            Text(
-                                "Estimated download ~$estimatedMb MB",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Text(
+                            when {
+                                allInstalled -> "Everything is available offline"
+                                selectedPacks.isEmpty() -> "Select packs above to expand your library"
+                                else -> "Estimated download ~$estimatedMb MB"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (canCancel) {
+                        TextButton(onClick = onCancel) {
+                            Text("Cancel")
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Button(
+                Spacer(Modifier.height(10.dp))
+                IosButton(
+                    text = if (isInitial) "Download & Continue" else "Download Selected",
+                    icon = Icons.Filled.Download,
                     onClick = onStartDownload,
-                    modifier = Modifier.fillMaxWidth(),
                     enabled = selectedPacks.isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (isInitial) "Download & continue" else "Download selected")
-                }
-                if (canCancel) {
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = onCancel,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Cancel")
-                    }
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
+    }
+
+    val removeTarget = pendingRemove
+    if (removeTarget != null) {
+        val sizeText = installedPackSizes[removeTarget.id]
+            ?.takeIf { it > 0L }
+            ?.let { ModelPacks.formatSize(it) }
+            ?: "~${removeTarget.sizeMb} MB"
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            shape = RoundedCornerShape(24.dp),
+            icon = {
+                IosIconBadge(
+                    icon = Icons.Filled.Delete,
+                    tint = IosPalette.red,
+                    badgeSize = 40.dp,
+                    iconSize = 20.dp
+                )
+            },
+            title = {
+                Text(
+                    "Remove ${removeTarget.name}?",
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Text(
+                    "This frees about $sizeText on your device. You can download the pack again later; presets that need it stay hidden until then.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemovePack(removeTarget.id)
+                    pendingRemove = null
+                }) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -285,88 +361,106 @@ private fun ModelPackRow(
     pack: ModelPack,
     installed: Boolean,
     selected: Boolean,
-    onToggle: () -> Unit
+    installedSizeBytes: Long,
+    onToggle: () -> Unit,
+    onRemove: () -> Unit
 ) {
-    val container = when {
-        installed -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
+    val badgeTint = when {
+        installed -> IosPalette.green
+        selected -> IosPalette.blue
+        else -> IosPalette.gray
     }
-    val border = when {
-        selected -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
-        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    val badgeIcon = when {
+        installed -> Icons.Filled.Check
+        selected -> Icons.Filled.CheckCircle
+        else -> Icons.Filled.CloudDownload
     }
 
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = !installed, onClick = onToggle),
-        shape = RoundedCornerShape(16.dp),
-        color = container,
-        border = border
+            .clickable(enabled = !installed, onClick = onToggle)
+            .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = installed || selected,
-                onCheckedChange = { if (!installed) onToggle() },
-                enabled = !installed
-            )
-            Spacer(Modifier.width(4.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        pack.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    if (installed) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                "Installed",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    } else if (pack.recommended) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer
-                        ) {
-                            Text(
-                                "Recommended",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
+        IosIconBadge(
+            icon = badgeIcon,
+            tint = badgeTint,
+            badgeSize = 34.dp,
+            iconSize = 18.dp
+        )
+        Spacer(Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    pack.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    pack.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(Modifier.height(4.dp))
+                if (installed) {
+                    Spacer(Modifier.width(6.dp))
+                    IosPill(
+                        text = "Installed",
+                        container = IosPalette.green.copy(alpha = 0.16f),
+                        content = IosPalette.green
+                    )
+                } else if (pack.recommended) {
+                    Spacer(Modifier.width(6.dp))
+                    IosPill(
+                        text = "Recommended",
+                        container = MaterialTheme.colorScheme.tertiaryContainer,
+                        content = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                pack.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (installed) {
+                    "${pack.category} · ${ModelPacks.formatSize(installedSizeBytes)} on disk"
+                } else {
+                    "${pack.category} · ~${pack.sizeMb} MB"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        Spacer(Modifier.width(6.dp))
+        if (installed) {
+            TextButton(
+                onClick = onRemove,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.error
+                )
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    "${pack.category} · ~${pack.sizeMb} MB",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
+                    "Remove",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
                 )
             }
+        } else {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onToggle() }
+            )
         }
     }
 }
@@ -388,13 +482,13 @@ private fun DownloadProgressContent(
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(84.dp)
+            modifier = Modifier.size(88.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Filled.CloudDownload,
                     contentDescription = null,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(42.dp),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
@@ -402,11 +496,12 @@ private fun DownloadProgressContent(
         Spacer(Modifier.height(20.dp))
 
         Text(
-            if (isInitial) "Setting up MatUnCNN" else "Downloading models",
+            if (isInitial) "Setting Up MatUnCNN" else "Downloading Models",
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             progress.message.ifBlank { "Downloading..." },
             style = MaterialTheme.typography.bodyMedium,
@@ -415,19 +510,13 @@ private fun DownloadProgressContent(
         )
         Spacer(Modifier.height(24.dp))
 
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
+        GroupedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(20.dp)) {
-                val isExtracting = progress.message.startsWith("Extracting")
                 val hasTotal = progress.totalBytes > 0
-
                 if (hasTotal) {
                     val animatedProgress by animateFloatAsState(
                         targetValue = (progress.bytesDownloaded.toFloat() / progress.totalBytes).coerceIn(0f, 1f),
-                        label = "progress"
+                        label = "download_progress"
                     )
                     LinearProgressIndicator(
                         progress = { animatedProgress },
@@ -445,9 +534,17 @@ private fun DownloadProgressContent(
                     )
                 }
 
-                Spacer(Modifier.height(14.dp))
-
                 if (hasTotal) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "${(progress.bytesDownloaded * 100 / progress.totalBytes).toInt()}%",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -463,20 +560,11 @@ private fun DownloadProgressContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    val pct = (progress.bytesDownloaded * 100 / progress.totalBytes).toInt()
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "$pct%",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center
-                    )
                 }
 
+                val isExtracting = progress.message.startsWith("Extracting")
                 if (isExtracting) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         progress.message,
                         style = MaterialTheme.typography.bodyMedium,
@@ -491,7 +579,7 @@ private fun DownloadProgressContent(
 
         Spacer(Modifier.height(16.dp))
         Text(
-            "Downloading only the selected model packs from GitLab Releases. Installed packs are kept on your device.",
+            "Only the selected model packs are downloaded from GitLab Releases. Installed packs stay on your device.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -516,21 +604,13 @@ private fun DownloadErrorContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.errorContainer,
-            modifier = Modifier.size(84.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.ErrorOutline,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-        }
-        Spacer(Modifier.height(20.dp))
+        IosIconBadge(
+            icon = Icons.Filled.ErrorOutline,
+            tint = MaterialTheme.colorScheme.error,
+            badgeSize = 64.dp,
+            iconSize = 32.dp
+        )
+        Spacer(Modifier.height(18.dp))
         Text(
             "Download Failed",
             style = MaterialTheme.typography.headlineSmall,
@@ -544,25 +624,21 @@ private fun DownloadErrorContent(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
-        Button(
+        IosButton(
+            text = "Try Again",
+            icon = Icons.Filled.Refresh,
             onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("Retry")
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(10.dp))
+        IosButton(
+            text = "Change Selection",
             onClick = onChangeSelection,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Text("Choose models")
-        }
+            style = IosButtonStyle.Outline,
+            modifier = Modifier.fillMaxWidth()
+        )
         if (canCancel) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             TextButton(onClick = onCancel) {
                 Text("Cancel")
             }
