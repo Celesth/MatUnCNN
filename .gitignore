@@ -40,3 +40,4 @@ release.keystore
 keystore.properties
 
 matuncnn-release.jks
+matuncnn-release.b64
