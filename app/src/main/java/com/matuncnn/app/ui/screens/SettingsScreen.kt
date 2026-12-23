@@ -906,7 +906,7 @@ private fun AboutCard() {
                 IosButton(
                     text = "Profile",
                     icon = Icons.Filled.Person,
-                    onClick = { openUrl(ctx, "https://gitlab.com/celesth") },
+                    onClick = { openUrl(ctx, "https://github.com/Celesth") },
                     style = IosButtonStyle.Tonal,
                     modifier = Modifier.weight(1f),
                     height = 46.dp
@@ -914,7 +914,7 @@ private fun AboutCard() {
                 IosButton(
                     text = "Repo",
                     icon = Icons.Filled.Code,
-                    onClick = { openUrl(ctx, "https://gitlab.com/celesth/matuncnn") },
+                    onClick = { openUrl(ctx, "https://github.com/Celesth/matuncnn") },
                     style = IosButtonStyle.Outline,
                     modifier = Modifier.weight(1f),
                     height = 46.dp
