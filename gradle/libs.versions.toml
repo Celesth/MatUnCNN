@@ -3,9 +3,10 @@ agp = "8.7.3"
 kotlin = "2.1.0"
 core-ktx = "1.15.0"
 lifecycle = "2.8.7"
-activity-compose = "1.9.3"
+activity-compose = "1.10.1"
 compose-bom = "2024.12.01"
 navigation-compose = "2.8.5"
+haze = "1.5.4"
 coroutines = "1.9.0"
 coil = "2.7.0"
 datastore = "1.1.1"
@@ -31,6 +32,9 @@ androidx-material-icons-extended = { group = "androidx.compose.material", name =
 
 # Navigation
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation-compose" }
+
+# Frosted-glass blur / liquid-glass nav bar
+haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 
 # Coroutines
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }

@@ -21,18 +21,39 @@ android {
 
     val keystoreFile = rootProject.file("keystore.properties")
     val props = if (keystoreFile.exists()) {
-        keystoreFile.readLines().mapNotNull { line ->
-            val idx = line.indexOf('=')
-            if (idx > 0) line.substring(0, idx) to line.substring(idx + 1) else null
-        }.toMap()
-    } else null
+        keystoreFile.readLines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx > 0) line.substring(0, idx).trim() to line.substring(idx + 1).trim() else null
+            }
+            .toMap()
+    } else emptyMap()
+
+    val storeFilePath = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() } ?: props["storeFile"]
+    val storePasswordVal = System.getenv("SIGNING_STORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: props["storePassword"]
+    val keyAliasVal = System.getenv("SIGNING_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: props["keyAlias"]
+    val keyPasswordVal = System.getenv("SIGNING_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: props["keyPassword"]
+
+    val resolvedStoreFile = storeFilePath?.let { path ->
+        val f = file(path)
+        if (f.isAbsolute) f else rootProject.file(path)
+    }
+    val hasReleaseSigning = resolvedStoreFile != null &&
+        resolvedStoreFile.exists() &&
+        storePasswordVal != null &&
+        keyAliasVal != null &&
+        keyPasswordVal != null
 
     signingConfigs {
-        create("release") {
-            storeFile = props?.get("storeFile")?.let { rootProject.file(it) }
-            storePassword = props?.get("storePassword")
-            keyAlias = props?.get("keyAlias")
-            keyPassword = props?.get("keyPassword")
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = resolvedStoreFile
+                storePassword = storePasswordVal
+                keyAlias = keyAliasVal
+                keyPassword = keyPasswordVal
+            }
         }
     }
 
@@ -43,7 +64,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
         debug {
             isDebuggable = true
@@ -97,6 +118,9 @@ dependencies {
 
     // Navigation
     implementation(libs.androidx.navigation.compose)
+
+    // Real-time backdrop blur for the liquid-glass navigation bar
+    implementation(libs.haze)
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.core)

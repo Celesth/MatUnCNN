@@ -2,14 +2,24 @@ package com.matuncnn.app.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.matuncnn.app.R
 
-// BitChord's type ramp (Apple Music inspired): heavy, tightly tracked display
-// sizes and a calm 16sp body. MatUnCNN keeps the platform sans-serif family so
-// the app does not bundle or redistribute SF Pro.
-private val DefaultFont = FontFamily.SansSerif
+// SF Pro Display, the face Apple Music and iOS are set in. The bundled cuts
+// follow the same weight mapping as the BitChord reference: each requested
+// weight steps down one cut so titles stay tight and body text stays readable.
+val SFProDisplay = FontFamily(
+    Font(R.font.sf_pro_display_regular, FontWeight.W400),
+    Font(R.font.sf_pro_display_regular, FontWeight.W500),
+    Font(R.font.sf_pro_display_medium, FontWeight.W600),
+    Font(R.font.sf_pro_display_semibold, FontWeight.W700),
+    Font(R.font.sf_pro_display_bold, FontWeight.W800),
+)
+
+private val DefaultFont = SFProDisplay
 
 val Typography = Typography(
     displayLarge = TextStyle(

@@ -93,6 +93,7 @@ import com.matuncnn.app.ui.components.IosToggleRow
 import com.matuncnn.app.ui.components.RowInset
 import com.matuncnn.app.ui.components.SquirclePillShape
 import com.matuncnn.app.ui.components.bitChordTextFieldColors
+import com.matuncnn.app.ui.components.floatingBottomBarClearance
 import com.matuncnn.app.ui.theme.IosPalette
 import com.matuncnn.app.util.DebugLog
 import com.matuncnn.app.util.DeviceInfo
@@ -275,7 +276,7 @@ private fun ModelsTab(state: MainUiState, viewModel: MainViewModel) {
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = floatingBottomBarClearance()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "models_storage") {
@@ -508,7 +509,7 @@ private fun ModelPackSettingsRow(
 private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = floatingBottomBarClearance()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "general") {
@@ -579,7 +580,7 @@ private fun GeneralTab(settings: AppSettings, viewModel: MainViewModel) {
 private fun ProcessingTab(settings: AppSettings, viewModel: MainViewModel) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = floatingBottomBarClearance()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "processing") {
@@ -663,7 +664,7 @@ private fun TileSizeField(settings: AppSettings, viewModel: MainViewModel) {
 private fun OutputTab(settings: AppSettings, viewModel: MainViewModel) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = floatingBottomBarClearance()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "output") {
@@ -806,7 +807,7 @@ private fun QualitySlider(settings: AppSettings, viewModel: MainViewModel) {
 private fun AdvancedTab(settings: AppSettings, viewModel: MainViewModel) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = floatingBottomBarClearance()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "paths") {
@@ -941,7 +942,7 @@ private fun DebugTab() {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = floatingBottomBarClearance()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "debug_log") {

@@ -3,22 +3,30 @@ package com.matuncnn.app.ui.navigation
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -48,6 +57,8 @@ import com.matuncnn.app.ui.screens.HomeScreen
 import com.matuncnn.app.ui.screens.SettingsScreen
 import com.matuncnn.app.ui.theme.MatUnCnnTheme
 import com.matuncnn.app.viewmodel.MainViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 class MainActivity : ComponentActivity() {
 
@@ -83,6 +94,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
+            )
+        )
 
         requestStoragePermissions()
         handleIntent(intent)
@@ -208,64 +229,28 @@ fun MatUnCnnNavHost(
         ?.firstOrNull { destination -> Screen.items.any { it.route == destination.route } }
         ?.route
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            FloatingPillBottomBar(
-                items = navItems,
-                currentRoute = currentRoute,
-                onSelect = { item ->
-                    navController.navigate(item.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-            )
-        }
-    ) { innerPadding ->
-        if (showWelcome) {
-            AlertDialog(
-                onDismissRequest = { showWelcome = false },
-                containerColor = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(22.dp),
-                icon = {
-                    IosIconBadge(
-                        icon = Icons.Filled.Image,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        badgeSize = 44.dp,
-                        iconSize = 30.dp
-                    )
-                },
-                title = {
-                    Text(
-                        "Welcome to MatUnCNN",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                },
-                text = {
-                    Text(
-                        "Version ${BuildConfig.VERSION_NAME}\n\nUpscale images using on-device AI models with ncnn and Vulkan acceleration.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { showWelcome = false }) {
-                        Text("Get started")
-                    }
-                }
-            )
-        }
+    val hazeState = remember { HazeState() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Draw the app edge-to-edge and let the content scroll behind the
+        // floating glass dock. The background sits inside the Haze source so
+        // the blur always has an opaque layer to sample instead of letting the
+        // sharp page show through the transparent parts of the capture.
         NavHost(
             navController = navController,
             startDestination = Screen.Home.route,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .hazeSource(hazeState)
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    )
+                )
         ) {
             composable(Screen.Home.route) {
                 HomeScreen(
@@ -278,5 +263,56 @@ fun MatUnCnnNavHost(
                 SettingsScreen(viewModel = mainViewModel)
             }
         }
+
+        FloatingPillBottomBar(
+            items = navItems,
+            currentRoute = currentRoute,
+            onSelect = { item ->
+                navController.navigate(item.route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            },
+            hazeState = hazeState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+
+    if (showWelcome) {
+        AlertDialog(
+            onDismissRequest = { showWelcome = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(22.dp),
+            icon = {
+                IosIconBadge(
+                    icon = Icons.Filled.Image,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    badgeSize = 44.dp,
+                    iconSize = 30.dp
+                )
+            },
+            title = {
+                Text(
+                    "Welcome to MatUnCNN",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    "Version ${BuildConfig.VERSION_NAME}\n\nUpscale images using on-device AI models with ncnn and Vulkan acceleration.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showWelcome = false }) {
+                    Text("Get started")
+                }
+            }
+        )
     }
 }

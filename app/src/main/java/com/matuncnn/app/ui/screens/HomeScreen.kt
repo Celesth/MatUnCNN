@@ -117,6 +117,7 @@ import com.matuncnn.app.ui.components.IosSwitch
 import com.matuncnn.app.ui.components.SquirclePillShape
 import com.matuncnn.app.ui.components.TextInset
 import com.matuncnn.app.ui.components.bitChordTextFieldColors
+import com.matuncnn.app.ui.components.floatingBottomBarClearance
 import com.matuncnn.app.viewmodel.MainUiState
 import com.matuncnn.app.viewmodel.MainViewModel
 import java.io.File
@@ -153,7 +154,12 @@ fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 18.dp,
+                bottom = floatingBottomBarClearance()
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "header") {
@@ -263,14 +269,21 @@ fun HomeScreen(
 
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 16.dp, bottom = floatingBottomBarClearance())
         )
     }
 }
 
 @Composable
 private fun HomeLoadingState() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = floatingBottomBarClearance()),
+        contentAlignment = Alignment.Center
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier

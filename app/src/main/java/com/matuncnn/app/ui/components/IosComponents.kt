@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -53,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -70,6 +72,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -642,38 +648,125 @@ data class PillNavItem(
 )
 
 /**
- * Floating frosted pill bottom navigation, the transport/tab shape BitChord
- * uses for its root navigation. Built with a translucent tint, a hairline and
- * a soft shadow so it reads as a floating glass capsule over content without
- * importing the reference app's blur/render-effect dependencies.
+ * How much bottom room a scrolling page needs so its last row can clear the
+ * floating glass dock (the pill plus the navigation-bar gesture area under it).
+ */
+@Composable
+fun floatingBottomBarClearance(): Dp {
+    val navigationBarInset = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    return navigationBarInset + 96.dp
+}
+
+/**
+ * Floating liquid-glass pill bottom navigation, the transport/tab shape
+ * BitChord uses for its root navigation. The whole bottom dock — including
+ * the phone's navigation-bar gesture area — blurs the app content behind it
+ * with Haze, fading in softly above the pill so there is no hard cut line.
+ * The pill itself adds the translucent wash, sheen, shadow and bright rim.
+ * Android 12+ gets the true RenderEffect
+ * blur where available; older devices fall back to a translucent scrim so
+ * the bar stays readable.
  */
 @Composable
 fun FloatingPillBottomBar(
     items: List<PillNavItem>,
     currentRoute: String?,
     onSelect: (PillNavItem) -> Unit,
+    hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val shape = remember { SquirclePillShape() }
-    val container = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.86f)
-    val border = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
-    val selectedPill = if (dark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.06f)
+    val selectedPill = Color.White.copy(alpha = if (dark) 0.16f else 0.55f)
+    val pillFill = if (dark) {
+        Color(0xFF1C1C1E).copy(alpha = 0.50f)
+    } else {
+        Color.White.copy(alpha = 0.54f)
+    }
+
+    val dockStyle = remember(dark) {
+        HazeStyle(
+            backgroundColor = if (dark) Color.Black else Color.White,
+            tints = listOf(
+                HazeTint(
+                    if (dark) Color(0xFF1C1C1E).copy(alpha = 0.30f)
+                    else Color.White.copy(alpha = 0.26f)
+                )
+            ),
+            blurRadius = 28.dp,
+            noiseFactor = 0.05f,
+            fallbackTint = HazeTint(
+                if (dark) Color(0xFF0D0D0F).copy(alpha = 0.90f)
+                else Color.White.copy(alpha = 0.90f)
+            ),
+        )
+    }
+    val dockMask = remember {
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.16f to Color.Black,
+        )
+    }
+    val sheen = remember(dark) {
+        Brush.verticalGradient(
+            colors = if (dark) {
+                listOf(
+                    Color.White.copy(alpha = 0.16f),
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.16f),
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.34f),
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.04f),
+                )
+            }
+        )
+    }
+    val rim = remember(dark) {
+        Brush.linearGradient(
+            colors = if (dark) {
+                listOf(
+                    Color.White.copy(alpha = 0.50f),
+                    Color.White.copy(alpha = 0.10f),
+                    Color.White.copy(alpha = 0.26f),
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.95f),
+                    Color.Black.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.70f),
+                )
+            }
+        )
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
-        contentAlignment = Alignment.Center,
+            .hazeEffect(state = hazeState, style = dockStyle) {
+                mask = dockMask
+            }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(16.dp, shape, clip = false)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.10f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.45f else 0.16f),
+                )
                 .clip(shape)
-                .background(container)
-                .border(0.5.dp, border, shape)
+                .background(color = pillFill, shape = shape)
+                .background(brush = sheen, shape = shape)
+                .border(0.8.dp, rim, shape)
                 .padding(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

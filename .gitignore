@@ -38,3 +38,5 @@ rlogs/
 # Keystore
 release.keystore
 keystore.properties
+
+matuncnn-release.jks

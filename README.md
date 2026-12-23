@@ -20,7 +20,7 @@ Android native image upscaler powered by ncnn. Uses AI models to upscale images 
 - **Model Management** — see real on-disk storage use per pack and total, and uninstall packs with confirmation to free space while keeping the shared runtime and other models
 - **Debug Log** — 500-entry ring buffer with copy-to-clipboard and file save
 - **Image Compression** — re-encode results to JPEG or lossy WebP with adjustable quality and maximum dimension, automatically or on demand
-- **BitChord-Inspired Material 3 UI** — Apple Music-style large titles, inset grouped cards, squircle pill tabs, segmented controls, frosted floating bottom navigation and clean monochrome surfaces in light and dark themes
+- **BitChord-Inspired Material 3 UI** — Apple Music-style SF Pro Display typography, large titles, inset grouped cards, squircle pill tabs, segmented controls, a transparent liquid-glass blurred floating bottom navigation and clean monochrome surfaces in light and dark themes with edge-to-edge system bars
 - **Customizable** — tile size, thread count, save format/name, notification mode, compression settings, custom command arguments
 
 ## Requirements
@@ -59,6 +59,8 @@ Tweak settings in the **Settings** tab: tile size, thread count, save format, na
 - **ncnn** — neural network inference framework
 - **ImageMagick** — image pre/post processing
 - **Jetpack Compose / Material 3** — UI
+- **Haze** — real-time backdrop blur for the liquid-glass navigation bar
+- **SF Pro Display** — iOS system typography
 - **Coil** — image loading
 - **DataStore** — preferences persistence
 - **AndroidX ExifInterface** — metadata preservation
