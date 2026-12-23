@@ -95,6 +95,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -106,6 +107,7 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
+import com.matuncnn.app.R
 import com.matuncnn.app.ui.components.GroupedCard
 import com.matuncnn.app.ui.components.IosButton
 import com.matuncnn.app.ui.components.IosButtonStyle
@@ -285,20 +287,14 @@ private fun HomeLoadingState() {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
+            FoundationImage(
+                painter = painterResource(R.drawable.ic_app_logo),
+                contentDescription = "MatUnCNN logo",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Image,
-                    contentDescription = null,
-                    modifier = Modifier.size(34.dp),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
+                    .clip(RoundedCornerShape(14.dp)),
+            )
             Spacer(Modifier.height(18.dp))
             Text(
                 "MatUnCNN",
