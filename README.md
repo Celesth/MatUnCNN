@@ -12,16 +12,19 @@ Choose an image, select an upscaling model, and let MatUnCNN do the work. You ca
 ---
 
 ## Screenshots
-
-<!-- Replace these placeholders with actual screenshots. -->
-
-| Home | Upscaling |
-|:---:|:---:|
+| Home |
+|:---:|
 | ![Process Finalized](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/processing.png) |
 
-| Before & After | Settings |
-|:---:|:---:|
-| ![Image comparison](screenshots/comparison.png) | ![Settings screen](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/setting.png) |
+| Before & After |
+|:---:|
+| ![Image comparison](https://raw.githubusercontent.com/Celesth/storage/refs/heads/main/images/matuncnn/comparison.png) 
+
+
+| Settings |
+|:---:|
+| ![Settings screen](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/setting.png) 
+|
 
 ---
 
