@@ -1,70 +1,163 @@
 # MatUnCNN
 
-Android native image upscaler powered by ncnn. Uses AI models to upscale images with high quality on-device, with Vulkan GPU acceleration.
+Turn low-resolution images into sharper, higher-resolution images — directly on your Android device.
 
-**Forked from** [Tumuyan/RealSR-NCNN-Android](https://github.com/tumuyan/RealSR-NCNN-Android)
+MatUnCNN is an Android image upscaler powered by ncnn. It uses AI-based upscaling models such as Real-ESRGAN to enhance images locally, without requiring an internet connection for processing.
 
-## Features
+Choose an image, select an upscaling model, and let MatUnCNN do the work. You can preview the result, compare it with the original, and save or share the enhanced image.
 
-- **AI Image Upscaling** — select from multiple ncnn models (Real-ESRGAN, etc.)
-- **Vulkan GPU Acceleration** — automatic Vulkan detection; falls back gracefully
-- **Background Processing** — foreground service keeps upscaling running while the app is in the background
-- **Batch Processing** — upscale multiple images in one run
-- **Progress Tracking** — real-time percentage, elapsed time and ETA from ncnn stdout
-- **Before/After Compare** — drag the split slider or press and hold **Hold to Compare** to peek at the original
-- **Metadata & Transparency Preservation** — carries EXIF/GPS/camera/date/orientation data across processing and keeps source transparency in PNG/WebP results
-- **Output Preview** — view, zoom, compare, save and share the result, with a preservation report
-- **Result Caching** — in-memory LRU cache avoids redundant processing
-- **Noexec Bypass** — runs binaries on noexec-mounted filesystems via `/proc/self/fd`
-- **Dynamic Model Downloads** — pick model packs on first launch, only selected packs are downloaded, and add more anytime without re-downloading installed models (assets from GitLab Releases)
-- **Model Management** — see real on-disk storage use per pack and total, and uninstall packs with confirmation to free space while keeping the shared runtime and other models
-- **Debug Log** — 500-entry ring buffer with copy-to-clipboard and file save
-- **Image Compression** — re-encode results to JPEG or lossy WebP with adjustable quality and maximum dimension, automatically or on demand
-- **BitChord-Inspired Material 3 UI** — Apple Music-style SF Pro Display typography, large titles, inset grouped cards, squircle pill tabs, segmented controls, a transparent liquid-glass blurred floating bottom navigation and clean monochrome surfaces in light and dark themes with edge-to-edge system bars
-- **Customizable** — tile size, thread count, save format/name, notification mode, compression settings, custom command arguments
+**Download:** https://github.com/Celesth/matuncnn/releases  
+**Source Code:** https://github.com/Celesth/matuncnn
+
+---
+
+## Screenshots
+
+<!-- Replace these placeholders with actual screenshots. -->
+
+| Home | Upscaling |
+|:---:|:---:|
+| ![Home screen](screenshots/home.png) | ![Upscaling progress](screenshots/upscaling.png) |
+
+| Before & After | Settings |
+|:---:|:---:|
+| ![Image comparison](screenshots/comparison.png) | ![Settings screen](screenshots/settings.png) |
+
+---
+
+## What can it do?
+
+- **AI Image Upscaling** — Enhance images using multiple AI models, including Real-ESRGAN.
+- **On-device Processing** — Images are processed locally on your phone. No cloud processing or image uploads are required.
+- **GPU Acceleration** — Uses Vulkan-compatible GPUs for faster processing, with CPU fallback when GPU acceleration isn't available.
+- **Batch Upscaling** — Process multiple images in one session.
+- **Background Processing** — Continue upscaling while using other apps.
+- **Live Progress** — Track processing progress, elapsed time, and estimated time remaining.
+- **Before & After Comparison** — Use the comparison slider or hold the comparison button to see the original image.
+- **High-quality Output** — Preserve image transparency and supported EXIF metadata, including camera information, timestamps, and GPS data.
+- **Image Compression** — Reduce output file size by converting results to JPEG or WebP with adjustable quality and dimensions.
+- **Model Management** — Download only the models you need, add more later, or remove unused models to reclaim storage.
+- **Output Preview** — View, zoom, compare, save, and share your enhanced images.
+
+## Getting Started
+
+### 1. Install MatUnCNN
+
+Download and install the latest APK from the [Releases page](https://github.com/Celesth/matuncnn/releases).
+
+### 2. Download your preferred models
+
+On your first launch, MatUnCNN will let you choose which model packs to download.
+
+You don't need to download everything. You can install additional models whenever you want.
+
+### 3. Select an image
+
+Tap the image selection card and choose a picture from your device.
+
+### 4. Choose an upscaling model
+
+Select the model you want to use. Different models can produce different results depending on the image.
+
+### 5. Start upscaling
+
+Tap **Start Upscaling** and follow the progress directly in the app.
+
+### 6. Preview and save
+
+Compare the enhanced image against the original, zoom in to inspect the details, and save or share the result.
+
+---
+
+## Models & Storage
+
+MatUnCNN supports downloadable model packs, so you only install what you actually need.
+
+- Download additional model packs at any time.
+- View storage usage for individual packs and the total installation.
+- Remove unused model packs to free up space.
+- Re-download removed models whenever needed.
+
+The shared runtime files are kept when removing individual model packs, so you don't have to reinstall everything.
+
+## Image Quality & Metadata
+
+MatUnCNN aims to preserve more than just the image itself.
+
+**Metadata preservation:** Supported EXIF information, including camera details, timestamps, GPS information, and image orientation, is carried over to processed images where possible.
+
+**Transparency preservation:** PNG and WebP outputs retain transparency when supported. JPEG and BMP do not support transparency.
+
+**Output compression:** Choose JPEG or lossy WebP, adjust quality, and set a maximum output dimension to manage file size.
+
+The output preview includes a preservation report showing what was retained.
+
+## Customization
+
+MatUnCNN includes settings to adjust how images are processed and saved:
+
+- Tile size
+- Processing thread count
+- Output format
+- Output filename and naming scheme
+- Image compression quality and dimensions
+- Notification behavior
+- Custom processing arguments
+
+A debug log is also available for troubleshooting, with options to copy or save logs.
+
+---
 
 ## Requirements
 
-- Android 8.0+ (API 26+)
-- Vulkan-compatible GPU recommended (CPU fallback available)
+- Android 8.0 (API 26) or newer.
+- Vulkan-compatible GPU recommended for hardware acceleration.
+- CPU processing is available as a fallback.
 
-## Installation
+Actual processing speed depends on your device, available memory, image resolution, and selected model.
 
-Download the latest APK from the [Releases](https://gitlab.com/celesth/matuncnn/-/releases) page and install it.
+## Frequently Asked Questions
 
-On first launch you choose which model packs to download; the required runtime files are installed automatically. You can add model packs or remove installed ones later from **Settings → Models** or the model picker. Removing a pack deletes its model files to free storage and keeps the shared runtime and your other models; packs can be downloaded again at any time.
+**Does MatUnCNN require an internet connection?**
 
-## Building
+No. Image processing happens locally on your device. An internet connection is only needed to download the application or additional model packs.
 
-```shell
-./gradlew assembleRelease -Dorg.gradle.java.home=/path/to/jdk-17
-```
+**Do I need to download every model?**
 
-Requires JDK 17 and Android SDK (command-line tools).
+No. You can select the model packs you want during setup and download more later.
 
-## Usage
+**Can I upscale multiple images?**
 
-1. Launch the app — choose the model packs you want to download
-2. Tap the image card to select an image
-3. Choose a model from the dropdown; use **Manage models** to add more packs later
-4. Tap **Start Upscaling** to upscale
-5. View the result in the output card, drag the split slider or hold **Hold to Compare** to check the original against the upscale, then save or share
+Yes. MatUnCNN supports batch processing.
 
-Source EXIF metadata (camera, dates, GPS, orientation, and more) is copied to JPEG/PNG/WebP results. Transparency is kept when the result format supports alpha (PNG and WebP); JPEG and BMP cannot store it. The preview reports what was preserved and whether the selected format supports it.
+**Can I use MatUnCNN while doing something else?**
 
-Tweak settings in the **Settings** tab: tile size, thread count, save format, naming scheme, custom arguments, and notification mode.
+Yes. Processing can continue in the background through an Android foreground service.
 
-## Tech Stack
+**Why is upscaling slow on my device?**
 
-- **ncnn** — neural network inference framework
-- **ImageMagick** — image pre/post processing
-- **Jetpack Compose / Material 3** — UI
-- **Haze** — real-time backdrop blur for the liquid-glass navigation bar
-- **SF Pro Display** — iOS system typography
-- **Coil** — image loading
-- **DataStore** — preferences persistence
-- **AndroidX ExifInterface** — metadata preservation
+Upscaling can be computationally demanding. Performance depends on your GPU, CPU, available RAM, image size, and model. Vulkan acceleration is recommended where supported.
+
+**Will my original image be modified?**
+
+No. The processed result is saved separately, leaving the original image untouched.
+
+---
+
+## Credits
+
+MatUnCNN is forked from [Tumuyan/RealSR-NCNN-Android](https://github.com/tumuyan/RealSR-NCNN-Android).
+
+Built with:
+
+- ncnn — Neural network inference.
+- ImageMagick — Image processing.
+- Jetpack Compose and Material 3 — Android interface.
+- Haze — Background blur effects.
+- Coil — Image loading.
+- AndroidX ExifInterface — Image metadata handling.
+- DataStore — Preferences storage.
 
 ## License
 
-MIT
+MatUnCNN is licensed under the MIT License. See [LICENSE](LICENSE) for details.
