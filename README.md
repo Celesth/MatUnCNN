@@ -4,10 +4,9 @@ Turn low-resolution images into sharper, higher-resolution images — directly o
 
 MatUnCNN is an Android image upscaler powered by ncnn. It uses AI-based upscaling models such as Real-ESRGAN to enhance images locally, without requiring an internet connection for processing.
 
-Choose an image, select an upscaling model, and let MatUnCNN do the work. You can preview the result, compare it with the original, and save or share the enhanced image.
+[**Download Latest Release**](https://github.com/Celesth/matuncnn/releases/latest/download)
 
-**Download:** https://github.com/Celesth/matuncnn/releases  
-**Source Code:** https://github.com/Celesth/matuncnn
+[**Source Code:**](https://github.com/Celesth/matuncnn)
 
 ---
 
