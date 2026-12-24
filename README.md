@@ -21,7 +21,7 @@ Choose an image, select an upscaling model, and let MatUnCNN do the work. You ca
 
 | Before & After | Settings |
 |:---:|:---:|
-| ![Image comparison](screenshots/comparison.png) | ![Settings screen](screenshots/settings.png) |
+| ![Image comparison](screenshots/comparison.png) | ![Settings screen](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/setting.png) |
 
 ---
 
