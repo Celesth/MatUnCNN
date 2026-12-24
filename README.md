@@ -160,4 +160,4 @@ Built with:
 
 ## License
 
-MatUnCNN is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+MatUnCNN is licensed under the MIT License. See [LICENSE](https://github.com/Celesth/MatUnCNN/blob/main/LICENSE.md) for details.
