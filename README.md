@@ -17,7 +17,7 @@ Choose an image, select an upscaling model, and let MatUnCNN do the work. You ca
 
 | Home | Upscaling |
 |:---:|:---:|
-| ![Home screen](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/homescreen.png) | ![Upscaling progress](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/homescreen.png) |
+| ![Process Finalized](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/processing.png) |
 
 | Before & After | Settings |
 |:---:|:---:|
