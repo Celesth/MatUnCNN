@@ -21,7 +21,7 @@
 | Settings |
 |:---:|
 | ![Settings screen](https://raw.githubusercontent.com/Celesth/storage/main/images/matuncnn/setting.png) 
-|
+
 
 ---
 
